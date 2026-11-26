@@ -640,6 +640,158 @@
       object-fit: contain;
       background: #000;
     }
+    .stage-video-bounds {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      overflow: hidden;
+      z-index: 4;
+    }
+    .stage-safe-guide {
+      position: absolute;
+      left: 8%;
+      right: 8%;
+      top: 10%;
+      bottom: 14%;
+      border: 1px dashed rgba(200, 255, 99, 0.45);
+      border-radius: 6px;
+      pointer-events: none;
+      box-shadow: inset 0 0 0 9999px rgba(0, 0, 0, 0.14);
+    }
+    .stage-caption-box {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: auto;
+      cursor: grab;
+      user-select: none;
+      touch-action: none;
+      z-index: 7;
+      outline: none;
+      border: 1.5px dashed transparent;
+      border-radius: 6px;
+      transition: border-color 0.15s ease;
+    }
+    .stage-caption-box:hover {
+      border-color: rgba(200, 255, 99, 0.45);
+    }
+    .stage-caption-box.selected,
+    .stage-caption-box.dragging {
+      border-color: var(--lime);
+      box-shadow: 0 0 0 2px rgba(200, 255, 99, 0.2);
+    }
+    .stage-caption-box.dragging { cursor: grabbing; }
+    .cap-pos-tag {
+      position: absolute;
+      top: -18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(12, 16, 20, 0.92);
+      color: var(--lime);
+      border: 1px solid rgba(200, 255, 99, 0.4);
+      font-family: var(--mono);
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 4px;
+      white-space: nowrap;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.12s;
+    }
+    .stage-caption-box.selected .cap-pos-tag,
+    .stage-caption-box.dragging .cap-pos-tag {
+      opacity: 1;
+    }
+    .cap-stepper {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-top: 5px;
+    }
+    .cap-stepper input[type="range"] {
+      flex: 1;
+      accent-color: var(--lime);
+    }
+    .cap-mini-btn {
+      min-width: 24px;
+      height: 24px;
+      padding: 0 6px;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      background: var(--s2);
+      color: var(--text);
+      font-size: 11px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .cap-mini-btn:hover { border-color: var(--lime); color: var(--lime); }
+    .cap-val-pill {
+      font-family: var(--mono);
+      font-size: 10px;
+      color: var(--lime);
+      font-weight: 700;
+      min-width: 38px;
+      text-align: right;
+    }
+    .cap-pos-controls {
+      background: rgba(255, 255, 255, 0.02);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cap-pos-grid {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      align-items: center;
+    }
+    .cap-dpad {
+      display: grid;
+      grid-template-columns: repeat(3, 24px);
+      grid-template-rows: repeat(2, 24px);
+      gap: 3px;
+    }
+    .cap-dpad .cap-mini-btn { width: 24px; height: 24px; padding: 0; font-size: 10px; }
+    .cap-appearance-details {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 8px 10px;
+      margin-bottom: 12px;
+      background: rgba(255, 255, 255, 0.02);
+    }
+    .cap-appearance-details summary {
+      cursor: pointer;
+      font-size: 11px;
+      font-weight: 700;
+      color: #dfe6e2;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      list-style: none;
+    }
+    .cap-appearance-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 10px;
+      margin-top: 10px;
+    }
+    .cap-appearance-grid label { margin-bottom: 0; }
+    .cap-color-input {
+      width: 26px;
+      height: 22px;
+      border: 1px solid var(--line2);
+      border-radius: 5px;
+      background: transparent;
+      padding: 0;
+      cursor: pointer;
+    }
     .play-overlay-btn {
       position: absolute;
       z-index: 5;
@@ -3064,8 +3216,15 @@
               </div>
             </header>
             <div class="stage">
-              <div class="frame">
+              <div class="frame" id="sourceVideoFrame">
                 <video id="sourceVideo" preload="metadata" playsinline></video>
+                <div class="stage-video-bounds" id="stageVideoBounds">
+                  <div class="stage-safe-guide" id="stageSafeGuide" hidden></div>
+                  <div class="stage-caption-box" id="stageCaptionBox" tabindex="0" aria-label="Drag caption to reposition" title="Drag caption to move · Arrow keys to nudge">
+                    <div id="stageCaptionText">Live Caption Preview</div>
+                    <span class="cap-pos-tag" id="stageCapPosTag">50%, 82%</span>
+                  </div>
+                </div>
                 <button id="btnPlayPause" class="play-overlay-btn" aria-label="Play or pause">
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" id="playIcon"><path d="m9 7 8 5-8 5V7Z"/></svg>
                 </button>
@@ -3211,41 +3370,182 @@
                     </select>
                   </label>
                   <label>
-                    Size
+                    Size Preset
                     <select id="sizeSelect">
                       <option value="small">Small (56px)</option>
-                      <option value="medium" selected>Medium (72px - Recommended)</option>
-                      <option value="large">Large (88px - Viral Hook)</option>
+                      <option value="medium" selected>Medium (72px)</option>
+                      <option value="large">Large (88px)</option>
+                      <option value="custom">Custom Size</option>
                     </select>
                   </label>
                 </div>
+
+                <!-- Custom Size Slider + Numeric Readout & Stepper -->
                 <label>
-                  Highlight color
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span>Font Size</span>
+                    <span class="cap-val-pill" id="capSizeVal">72 px</span>
+                  </div>
+                  <div class="cap-stepper">
+                    <button type="button" class="cap-mini-btn" id="capSizeDecBtn" title="Decrease font size">−</button>
+                    <input type="range" id="capSizeRange" min="24" max="140" value="72" step="2">
+                    <button type="button" class="cap-mini-btn" id="capSizeIncBtn" title="Increase font size">+</button>
+                  </div>
+                </label>
+
+                <label>
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span>Highlight Color</span>
+                    <input type="color" id="capColorPicker" class="cap-color-input" value="#ffffff" title="Custom text color">
+                  </div>
                   <div class="swatches">
-                    <button class="swatch on" style="background:#ffffff" data-color="#ffffff" title="White"></button>
-                    <button class="swatch" style="background:#c8ff63" data-color="#c8ff63" title="Neon Lime"></button>
-                    <button class="swatch" style="background:#9b8cff" data-color="#9b8cff" title="Lilac"></button>
-                    <button class="swatch" style="background:#51d7ff" data-color="#51d7ff" title="Cyan"></button>
-                    <button class="swatch" style="background:#ff8a65" data-color="#ff8a65" title="Coral"></button>
+                    <button type="button" class="swatch on" style="background:#ffffff" data-color="#ffffff" title="White"></button>
+                    <button type="button" class="swatch" style="background:#c8ff63" data-color="#c8ff63" title="Neon Lime"></button>
+                    <button type="button" class="swatch" style="background:#9b8cff" data-color="#9b8cff" title="Lilac"></button>
+                    <button type="button" class="swatch" style="background:#51d7ff" data-color="#51d7ff" title="Cyan"></button>
+                    <button type="button" class="swatch" style="background:#ff8a65" data-color="#ff8a65" title="Coral"></button>
                   </div>
                 </label>
+
                 <label>
-                  Background
-                  <div class="segments" id="bgStyle">
-                    <button class="segmented-btn" data-val="None">None</button>
-                    <button class="segmented-btn on" data-val="Pill">Pill</button>
-                    <button class="segmented-btn" data-val="Shadow">Shadow</button>
-                    <button class="segmented-btn" data-val="Outline">Outline</button>
+                  Text Alignment
+                  <div class="segments" id="alignStyle">
+                    <button type="button" class="segmented-btn" data-align="left">Left</button>
+                    <button type="button" class="segmented-btn on" data-align="center">Center</button>
+                    <button type="button" class="segmented-btn" data-align="right">Right</button>
                   </div>
                 </label>
+
                 <label>
-                  Position
+                  <div style="display:flex;justify-content:space-between;align-items:center">
+                    <span>Position Presets (or Drag in Video Preview)</span>
+                    <button type="button" class="cap-mini-btn" id="resetCapPosBtn" style="height:20px;font-size:9px">Reset Pos</button>
+                  </div>
                   <div class="segments" id="posStyle">
-                    <button class="segmented-btn" data-val="Top">Top</button>
-                    <button class="segmented-btn" data-val="Middle">Mid</button>
-                    <button class="segmented-btn on" data-val="Bottom">Bottom</button>
+                    <button type="button" class="segmented-btn" data-val="Top">Top</button>
+                    <button type="button" class="segmented-btn" data-val="Middle">Mid</button>
+                    <button type="button" class="segmented-btn on" data-val="Bottom">Bottom</button>
                   </div>
                 </label>
+
+                <!-- Precision X / Y Sliders + Nudge Arrows + Safe Area -->
+                <div class="cap-pos-controls">
+                  <div class="cap-pos-grid">
+                    <div style="display:flex;flex-direction:column;gap:6px">
+                      <div style="display:flex;align-items:center;gap:6px">
+                        <span style="font-size:10px;color:var(--muted);width:14px;font-weight:700">X</span>
+                        <input type="range" id="capPosXRange" min="2" max="98" step="0.5" value="50" style="flex:1;accent-color:var(--lime)">
+                        <span class="cap-val-pill" id="capPosXVal">50%</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:6px">
+                        <span style="font-size:10px;color:var(--muted);width:14px;font-weight:700">Y</span>
+                        <input type="range" id="capPosYRange" min="2" max="98" step="0.5" value="82" style="flex:1;accent-color:var(--lime)">
+                        <span class="cap-val-pill" id="capPosYVal">82%</span>
+                      </div>
+                    </div>
+                    <div class="cap-dpad" title="Nudge caption position">
+                      <span></span>
+                      <button type="button" class="cap-mini-btn" id="capNudgeUp" title="Move Up">▲</button>
+                      <span></span>
+                      <button type="button" class="cap-mini-btn" id="capNudgeLeft" title="Move Left">◀</button>
+                      <button type="button" class="cap-mini-btn" id="capNudgeDown" title="Move Down">▼</button>
+                      <button type="button" class="cap-mini-btn" id="capNudgeRight" title="Move Right">▶</button>
+                    </div>
+                  </div>
+                  <div class="toggle" style="margin-top:2px;padding:0;border:0">
+                    <span style="font-size:10px;color:var(--muted)">Safe Area Margins (Shorts/Reels)</span>
+                    <input type="checkbox" id="capSafeAreaToggle" checked>
+                  </div>
+                </div>
+
+                <label>
+                  Background Box
+                  <div class="segments" id="bgStyle">
+                    <button type="button" class="segmented-btn" data-val="None">None</button>
+                    <button type="button" class="segmented-btn on" data-val="Pill">Pill</button>
+                    <button type="button" class="segmented-btn" data-val="Box">Box</button>
+                    <button type="button" class="segmented-btn" data-val="Shadow">Shadow</button>
+                    <button type="button" class="segmented-btn" data-val="Outline">Outline</button>
+                  </div>
+                </label>
+
+                <!-- Advanced Caption Appearance -->
+                <details class="cap-appearance-details" id="capAppearanceDetails">
+                  <summary>
+                    <span>Appearance &amp; Box Styling</span>
+                    <button type="button" class="cap-mini-btn" id="resetCapStyleBtn" style="height:20px;font-size:9px">Reset Style</button>
+                  </summary>
+                  <div class="cap-appearance-grid">
+                    <label>
+                      <div style="display:flex;justify-content:space-between;align-items:center">
+                        <span>Bold Text</span>
+                        <input type="checkbox" id="capBoldToggle" checked>
+                      </div>
+                    </label>
+                    <label>
+                      <div style="display:flex;justify-content:space-between;align-items:center">
+                        <span>Outline Color</span>
+                        <input type="color" id="capOutlineColorPicker" class="cap-color-input" value="#000000">
+                      </div>
+                    </label>
+                    <label>
+                      <div style="display:flex;justify-content:space-between">
+                        <span>Outline Width</span>
+                        <span class="cap-val-pill" id="capOutlineWidthVal">0 px</span>
+                      </div>
+                      <input type="range" id="capOutlineWidthRange" min="0" max="16" step="0.5" value="0" style="width:100%;accent-color:var(--lime)">
+                    </label>
+                    <label>
+                      <div style="display:flex;justify-content:space-between">
+                        <span>Shadow Depth</span>
+                        <span class="cap-val-pill" id="capShadowVal">0 px</span>
+                      </div>
+                      <input type="range" id="capShadowRange" min="0" max="14" step="0.5" value="0" style="width:100%;accent-color:var(--lime)">
+                    </label>
+                    <label>
+                      <div style="display:flex;justify-content:space-between;align-items:center">
+                        <span>Background Color</span>
+                        <input type="color" id="capBgColorPicker" class="cap-color-input" value="#000000">
+                      </div>
+                    </label>
+                    <label>
+                      <div style="display:flex;justify-content:space-between">
+                        <span>Bg Opacity</span>
+                        <span class="cap-val-pill" id="capBgOpacityVal">65%</span>
+                      </div>
+                      <input type="range" id="capBgOpacityRange" min="0" max="100" step="5" value="65" style="width:100%;accent-color:var(--lime)">
+                    </label>
+                    <label>
+                      <div style="display:flex;justify-content:space-between">
+                        <span>Max Width</span>
+                        <span class="cap-val-pill" id="capMaxWidthVal">82%</span>
+                      </div>
+                      <input type="range" id="capMaxWidthRange" min="35" max="96" step="1" value="82" style="width:100%;accent-color:var(--lime)">
+                    </label>
+                    <label>
+                      <div style="display:flex;justify-content:space-between">
+                        <span>Line Spacing</span>
+                        <span class="cap-val-pill" id="capLineSpacingVal">1.15×</span>
+                      </div>
+                      <input type="range" id="capLineSpacingRange" min="0.9" max="1.8" step="0.05" value="1.15" style="width:100%;accent-color:var(--lime)">
+                    </label>
+                    <label>
+                      <div style="display:flex;justify-content:space-between">
+                        <span>Box Padding</span>
+                        <span class="cap-val-pill" id="capPaddingVal">10 px</span>
+                      </div>
+                      <input type="range" id="capPaddingRange" min="0" max="32" step="1" value="10" style="width:100%;accent-color:var(--lime)">
+                    </label>
+                    <label>
+                      <div style="display:flex;justify-content:space-between">
+                        <span>Corner Radius</span>
+                        <span class="cap-val-pill" id="capRadiusVal">10 px</span>
+                      </div>
+                      <input type="range" id="capRadiusRange" min="0" max="24" step="1" value="10" style="width:100%;accent-color:var(--lime)">
+                    </label>
+                  </div>
+                </details>
+
                 <div class="toggle">
                   <span>Karaoke word highlight</span>
                   <input type="checkbox" id="karaokeToggle">
@@ -3767,36 +4067,163 @@
       </button>
     </header>
     <div class="modal-body" style="display:flex;flex-direction:column;gap:14px;padding:16px">
-      <!-- Live Reel Mockup Preview -->
+      <!-- Live Reel Mockup Preview (with Draggable Caption) -->
       <div style="background:#000;border:1px solid var(--border);border-radius:10px;padding:12px;display:flex;flex-direction:column;align-items:center;position:relative;overflow:hidden;box-shadow:inset 0 0 20px rgba(0,0,0,0.8)">
-        <div style="font-size:9px;text-transform:uppercase;color:var(--text-sub);letter-spacing:1px;margin-bottom:8px">Live Reel Layout Preview (9:16)</div>
+        <div style="font-size:9px;text-transform:uppercase;color:var(--text-sub);letter-spacing:1px;margin-bottom:8px">Live Preview (Drag Subtitle to Reposition)</div>
         
-        <div id="editModalPhoneMock" style="width:160px;height:280px;background:#000;border-radius:12px;border:2px solid rgba(255,255,255,0.15);position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:space-between;padding:10px 6px">
-          <!-- Top Area in Mockup -->
-          <div style="height:70px;display:flex;align-items:center;justify-content:center;text-align:center">
-            <div id="mockTopBadge" style="background:#FFE500;color:#000;font-weight:800;font-size:8.5px;padding:3px 7px;border-radius:4px;max-width:145px;line-height:1.2;word-break:break-word">
+        <div id="editModalPhoneMock" style="width:180px;height:320px;background:#000;border-radius:12px;border:2px solid rgba(255,255,255,0.18);position:relative;overflow:hidden">
+          <div class="stage-safe-guide" id="mockSafeGuide" hidden></div>
+
+          <!-- Top Hook in Mockup (13.5% canvas height) -->
+          <div style="position:absolute;top:13.5%;left:6%;right:6%;display:flex;justify-content:center;text-align:center;z-index:3;pointer-events:none">
+            <div id="mockTopBadge" style="background:#FFE500;color:#000;font-weight:800;font-size:8.5px;padding:3px 7px;border-radius:4px;max-width:160px;line-height:1.2;word-break:break-word">
               जय श्री कृष्णा
             </div>
           </div>
           
-          <!-- Middle Video in Mockup (Uncropped 16:9 movie) -->
-          <div style="height:90px;background:linear-gradient(135deg, #1f242d, #2c3340);border:1px solid rgba(255,255,255,0.2);border-radius:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#8b949e;font-size:8px;font-weight:600;text-align:center;padding:2px">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-bottom:2px"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+          <!-- Middle Video in Mockup (34.17%..65.83% on 9:16 letterbox) -->
+          <div id="mockVideoBox" style="position:absolute;top:34.17%;left:0;right:0;height:31.66%;background:linear-gradient(135deg, #1f242d, #2c3340);border-top:1px solid rgba(255,255,255,0.2);border-bottom:1px solid rgba(255,255,255,0.2);display:flex;flex-direction:column;align-items:center;justify-content:center;color:#8b949e;font-size:8px;font-weight:600;text-align:center;padding:2px;pointer-events:none">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-bottom:2px"><polygon points="5 3 19 12 5 21 5 3"/></svg>
             <span>🎬 100% Full Movie</span>
             <span style="font-size:7px;color:var(--lime);font-weight:700">Zero Crop · Clean Screen</span>
           </div>
 
-          <!-- Bottom Area in Mockup -->
-          <div style="height:90px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:3px">
-            <div id="mockBottomText" style="color:#ffffff;font-size:8px;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,0.8);max-width:145px;line-height:1.2;overflow:hidden;text-overflow:ellipsis">
-              खाने कमाने का ठिकाना नहीं
-            </div>
-            <div id="mockPartBadge" style="color:#ffffff;font-size:8px;font-weight:800;background:rgba(255,255,255,0.15);padding:1px 6px;border-radius:3px">
-              Part-1
-            </div>
+          <!-- Draggable Subtitle Box -->
+          <div class="stage-caption-box" id="mockSubtitleBox" tabindex="0" aria-label="Drag clip caption">
+            <div id="mockSubtitleText">Caption preview text</div>
+            <span class="cap-pos-tag" id="mockSubPosTag">50%, 68%</span>
+          </div>
+
+          <!-- Bottom Caption & Part Badge -->
+          <div id="mockBottomText" style="position:absolute;top:77.2%;left:6%;right:6%;text-align:center;color:#ffffff;font-size:7.5px;font-weight:700;text-shadow:0 1px 3px rgba(0,0,0,0.9);line-height:1.2;z-index:3;pointer-events:none">
+            खाने कमाने का ठिकाना नहीं
+          </div>
+          <div id="mockPartBadge" style="position:absolute;top:88.5%;left:50%;transform:translate(-50%,-50%);color:#ffffff;font-size:7.5px;font-weight:800;background:rgba(255,255,255,0.15);padding:1px 6px;border-radius:3px;z-index:3;pointer-events:none">
+            Part-1
           </div>
         </div>
       </div>
+
+      <!-- Per-Clip Caption Size, Position, Alignment & Appearance Controls -->
+      <details class="cap-appearance-details" id="editCapSection" open style="margin-bottom:0">
+        <summary>
+          <span>Caption Position, Size &amp; Style (This Clip)</span>
+          <span class="cap-val-pill" id="editCapSizeVal">72 px</span>
+        </summary>
+        <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+          <div style="display:grid;grid-template-columns:110px 1fr;gap:8px;align-items:center">
+            <select id="editCapSizePreset" style="font-size:11px;padding:5px;background:rgba(0,0,0,0.3);color:#fff;border:1px solid var(--border);border-radius:6px">
+              <option value="small">Small (56px)</option>
+              <option value="medium">Medium (72px)</option>
+              <option value="large">Large (88px)</option>
+              <option value="custom">Custom</option>
+            </select>
+            <div class="cap-stepper" style="margin-top:0">
+              <button type="button" class="cap-mini-btn" id="editCapSizeDec">−</button>
+              <input type="range" id="editCapSizeRange" min="24" max="140" value="72" step="2">
+              <button type="button" class="cap-mini-btn" id="editCapSizeInc">+</button>
+            </div>
+          </div>
+
+          <div class="cap-pos-grid">
+            <div style="display:flex;flex-direction:column;gap:5px">
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-size:10px;color:var(--muted);width:14px;font-weight:700">X</span>
+                <input type="range" id="editCapPosXRange" min="2" max="98" step="0.5" value="50" style="flex:1;accent-color:var(--lime)">
+                <span class="cap-val-pill" id="editCapPosXVal">50%</span>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <span style="font-size:10px;color:var(--muted);width:14px;font-weight:700">Y</span>
+                <input type="range" id="editCapPosYRange" min="2" max="98" step="0.5" value="68" style="flex:1;accent-color:var(--lime)">
+                <span class="cap-val-pill" id="editCapPosYVal">68%</span>
+              </div>
+            </div>
+            <div class="cap-dpad">
+              <span></span>
+              <button type="button" class="cap-mini-btn" id="editCapNudgeUp" title="Up">▲</button>
+              <span></span>
+              <button type="button" class="cap-mini-btn" id="editCapNudgeLeft" title="Left">◀</button>
+              <button type="button" class="cap-mini-btn" id="editCapNudgeDown" title="Down">▼</button>
+              <button type="button" class="cap-mini-btn" id="editCapNudgeRight" title="Right">▶</button>
+            </div>
+          </div>
+
+          <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+            <div class="segments" id="editCapAlignSegs" style="flex:1;margin-top:0">
+              <button type="button" class="segmented-btn" data-align="left">Left</button>
+              <button type="button" class="segmented-btn on" data-align="center">Center</button>
+              <button type="button" class="segmented-btn" data-align="right">Right</button>
+            </div>
+            <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);margin:0">
+              <input type="checkbox" id="editCapSafeArea" checked> Safe Area
+            </label>
+            <button type="button" class="cap-mini-btn" id="editResetCapPosBtn" style="font-size:9px">Reset Pos</button>
+          </div>
+
+          <div class="cap-appearance-grid" style="margin-top:4px">
+            <label style="font-size:10px;color:var(--muted)">Font
+              <select id="editCapFont" style="width:100%;font-size:11px;padding:4px;background:rgba(0,0,0,0.3);color:#fff;border:1px solid var(--border);border-radius:5px">
+                <option value="Nirmala UI">Nirmala UI</option>
+                <option value="Segoe UI">Segoe UI</option>
+                <option value="Impact">Impact</option>
+                <option value="Arial">Arial</option>
+                <option value="Montserrat">Montserrat</option>
+                <option value="Roboto">Roboto</option>
+                <option value="Manrope">Manrope</option>
+              </select>
+            </label>
+            <label style="font-size:10px;color:var(--muted)">Bg Style
+              <select id="editCapBgStyle" style="width:100%;font-size:11px;padding:4px;background:rgba(0,0,0,0.3);color:#fff;border:1px solid var(--border);border-radius:5px">
+                <option value="None">None</option>
+                <option value="Pill">Pill</option>
+                <option value="Box">Box</option>
+                <option value="Shadow">Shadow</option>
+                <option value="Outline">Outline</option>
+              </select>
+            </label>
+            <label style="font-size:10px;color:var(--muted);display:flex;justify-content:space-between;align-items:center">
+              <span>Text Color</span>
+              <input type="color" id="editCapColor" class="cap-color-input" value="#ffffff">
+            </label>
+            <label style="font-size:10px;color:var(--muted);display:flex;justify-content:space-between;align-items:center">
+              <span>Bold</span>
+              <input type="checkbox" id="editCapBold" checked>
+            </label>
+            <label style="font-size:10px;color:var(--muted);display:flex;justify-content:space-between;align-items:center">
+              <span>Outline Color</span>
+              <input type="color" id="editCapOutlineColor" class="cap-color-input" value="#000000">
+            </label>
+            <label style="font-size:10px;color:var(--muted)">Outline (<span id="editCapOutlineVal">0px</span>)
+              <input type="range" id="editCapOutlineWidth" min="0" max="16" step="0.5" value="0" style="width:100%;accent-color:var(--lime)">
+            </label>
+            <label style="font-size:10px;color:var(--muted);display:flex;justify-content:space-between;align-items:center">
+              <span>Bg Color</span>
+              <input type="color" id="editCapBgColor" class="cap-color-input" value="#000000">
+            </label>
+            <label style="font-size:10px;color:var(--muted)">Bg Opacity (<span id="editCapBgOpacityVal">65%</span>)
+              <input type="range" id="editCapBgOpacity" min="0" max="100" step="5" value="65" style="width:100%;accent-color:var(--lime)">
+            </label>
+            <label style="font-size:10px;color:var(--muted)">Shadow (<span id="editCapShadowVal">0px</span>)
+              <input type="range" id="editCapShadow" min="0" max="14" step="0.5" value="0" style="width:100%;accent-color:var(--lime)">
+            </label>
+            <label style="font-size:10px;color:var(--muted)">Max Width (<span id="editCapWidthVal">82%</span>)
+              <input type="range" id="editCapMaxWidth" min="35" max="96" step="1" value="82" style="width:100%;accent-color:var(--lime)">
+            </label>
+            <label style="font-size:10px;color:var(--muted)">Line Spacing (<span id="editCapSpacingVal">1.15×</span>)
+              <input type="range" id="editCapLineSpacing" min="0.9" max="1.8" step="0.05" value="1.15" style="width:100%;accent-color:var(--lime)">
+            </label>
+            <label style="font-size:10px;color:var(--muted)">Padding (<span id="editCapPaddingVal">10px</span>)
+              <input type="range" id="editCapPadding" min="0" max="32" step="1" value="10" style="width:100%;accent-color:var(--lime)">
+            </label>
+            <label style="font-size:10px;color:var(--muted)">Radius (<span id="editCapRadiusVal">10px</span>)
+              <input type="range" id="editCapRadius" min="0" max="24" step="1" value="10" style="width:100%;accent-color:var(--lime)">
+            </label>
+            <div style="display:flex;align-items:flex-end;justify-content:flex-end">
+              <button type="button" class="cap-mini-btn" id="editResetCapStyleBtn" style="font-size:10px">Reset Style</button>
+            </div>
+          </div>
+        </div>
+      </details>
 
       <!-- Top Hook Input -->
       <label class="setting">
@@ -4728,7 +5155,18 @@
     });
   }
 
-  sourceVid.addEventListener('timeupdate', updatePlayhead);
+  sourceVid.addEventListener('timeupdate', () => {
+    updatePlayhead();
+    if (typeof updateStageCaptionText === 'function') updateStageCaptionText();
+  });
+  sourceVid.addEventListener('loadedmetadata', () => {
+    if (typeof updateStageVideoBounds === 'function') updateStageVideoBounds();
+    if (typeof updateStageCaptionPreview === 'function') updateStageCaptionPreview();
+  });
+  window.addEventListener('resize', () => {
+    if (typeof updateStageVideoBounds === 'function') updateStageVideoBounds();
+    if (typeof updateStageCaptionPreview === 'function') updateStageCaptionPreview();
+  });
   sourceVid.addEventListener('play', () => {
     $('#playText').textContent = 'Pause';
     $('#playIcon').innerHTML = '<rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/>';
@@ -4885,8 +5323,13 @@
     updateWaveformTicks();
     updatePlayhead();
 
-    // Captions
+    // Captions & Saved Project Caption Style
     clearCaptions();
+    if (typeof applyStyleSettingsToUI === 'function') {
+      applyStyleSettingsToUI(project.captionStyle || DEFAULT_CLIENT_CAP_STYLE, { skipSave: true });
+    }
+    if (typeof updateStageVideoBounds === 'function') updateStageVideoBounds();
+    if (typeof updateStageCaptionPreview === 'function') updateStageCaptionPreview();
 
     // Steps
     setStep(2);
@@ -5203,6 +5646,7 @@
   function clearCaptions() {
     $('#captionsList').replaceChildren();
     updateCaptionCount();
+    if (typeof updateStageCaptionPreview === 'function') updateStageCaptionPreview();
   }
 
   function addCaption(text = '', startSec = 0, endSec = 3) {
@@ -5217,13 +5661,19 @@
       <button class="caption-del" title="Remove caption">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
       </button>`;
-    row.querySelector('.caption-text').value = text;
+    const ta = row.querySelector('.caption-text');
+    ta.value = text;
+    ta.addEventListener('input', () => {
+      if (typeof updateStageCaptionText === 'function') updateStageCaptionText();
+    });
     row.querySelector('.caption-del').addEventListener('click', () => {
       row.remove();
       updateCaptionCount();
+      if (typeof updateStageCaptionPreview === 'function') updateStageCaptionPreview();
     });
     $('#captionsList').appendChild(row);
     updateCaptionCount();
+    if (typeof updateStageCaptionPreview === 'function') updateStageCaptionPreview();
     return row;
   }
 
@@ -5265,39 +5715,575 @@
     captions.forEach(c => addCaption(c.text || '', c.start || 0, c.end || 3));
   }
 
-  /* ── Caption Style Controls ─────────────────────────────── */
+  /* ── Caption Style, Position, Alignment & Drag Engine ───────── */
+  const DEFAULT_CLIENT_CAP_STYLE = {
+    font: 'Nirmala UI',
+    sizePreset: 'medium',
+    size: 72,
+    bold: true,
+    color: '#FFFFFF',
+    outlineColor: '#000000',
+    outlineWidth: 0,
+    shadow: 0,
+    background: 'Pill',
+    bgColor: '#000000',
+    bgOpacity: 65,
+    position: 'Bottom',
+    customPosition: false,
+    posX: 50,
+    posY: 82,
+    align: 'center',
+    lineSpacing: 1.15,
+    maxWidth: 82,
+    padding: 10,
+    borderRadius: 10,
+    safeArea: true,
+    karaoke: false
+  };
+
+  function clampVal(v, min, max, fallback) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function hexToRgbaCss(hex, alpha = 1) {
+    const clean = String(hex || '#000000').replace('#', '');
+    const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean.padEnd(6, '0').slice(0, 6);
+    const r = parseInt(full.slice(0, 2), 16) || 0;
+    const g = parseInt(full.slice(2, 4), 16) || 0;
+    const b = parseInt(full.slice(4, 6), 16) || 0;
+    return `rgba(${r},${g},${b},${Math.max(0, Math.min(1, alpha)).toFixed(2)})`;
+  }
+
+  function normalizeClientCaptionStyle(raw = {}) {
+    const s = raw && typeof raw === 'object' ? raw : {};
+    const bg = ['None', 'Pill', 'Box', 'Shadow', 'Outline'].includes(s.background) ? s.background : 'Pill';
+    const pos = ['Top', 'Middle', 'Bottom'].includes(s.position) ? s.position : 'Bottom';
+    const align = ['left', 'center', 'right'].includes(String(s.align || '').toLowerCase()) ? String(s.align).toLowerCase() : 'center';
+    const size = Math.round(clampVal(s.size, 24, 140, 72));
+    let sizePreset = ['small', 'medium', 'large', 'custom'].includes(s.sizePreset) ? s.sizePreset : null;
+    if (!sizePreset) sizePreset = size === 56 ? 'small' : size === 72 ? 'medium' : size === 88 ? 'large' : 'custom';
+    const safeArea = s.safeArea !== false;
+    const customPosition = Boolean(s.customPosition);
+    const defY = pos === 'Top' ? 18 : pos === 'Middle' ? 50 : 82;
+    const isBox = bg === 'Pill' || bg === 'Box';
+    return {
+      font: s.font || 'Nirmala UI',
+      sizePreset,
+      size,
+      bold: s.bold !== false,
+      color: s.color || '#FFFFFF',
+      outlineColor: s.outlineColor || '#000000',
+      outlineWidth: Number(clampVal(s.outlineWidth, 0, 16, bg === 'Outline' ? 4 : bg === 'Shadow' ? 2 : bg === 'None' ? 1.5 : 0).toFixed(1)),
+      shadow: Number(clampVal(s.shadow, 0, 14, bg === 'Shadow' ? 4 : bg === 'None' ? 2 : 0).toFixed(1)),
+      background: bg,
+      bgColor: s.bgColor || '#000000',
+      bgOpacity: Math.round(clampVal(s.bgOpacity, 0, 100, isBox ? 65 : bg === 'Shadow' ? 70 : 0)),
+      position: pos,
+      customPosition,
+      posX: Number(clampVal(s.posX, safeArea ? 8 : 2, safeArea ? 92 : 98, 50).toFixed(1)),
+      posY: Number(clampVal(s.posY, safeArea ? 8 : 2, safeArea ? 92 : 98, defY).toFixed(1)),
+      align,
+      lineSpacing: Number(clampVal(s.lineSpacing, 0.9, 1.8, 1.15).toFixed(2)),
+      maxWidth: Math.round(clampVal(s.maxWidth, 35, 96, 82)),
+      padding: Math.round(clampVal(s.padding, 0, 32, 10)),
+      borderRadius: Math.round(clampVal(s.borderRadius, 0, 24, bg === 'Pill' ? 10 : bg === 'Box' ? 4 : 0)),
+      safeArea,
+      karaoke: Boolean(s.karaoke)
+    };
+  }
+
+  let capCustomPositionFlag = false;
+  let saveCapStyleTimer = null;
+
+  function scheduleSaveProjectCaptionStyle() {
+    if (!currentProject) return;
+    const style = getStyleSettings();
+    currentProject.captionStyle = style;
+    clearTimeout(saveCapStyleTimer);
+    saveCapStyleTimer = setTimeout(() => {
+      if (!currentProject) return;
+      fetch(`/api/projects/${currentProject.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ captionStyle: style })
+      }).catch(() => {});
+    }, 450);
+  }
+
+  function applyCaptionVisualsToPreviewBox({ boxEl, textEl, style, containerW, containerH, ratio = '9:16', framingMode = 'fit-bars' }) {
+    if (!boxEl || !textEl) return;
+    const s = normalizeClientCaptionStyle(style);
+    const dimsMap = { '9:16': [1080, 1920], '4:5': [1080, 1350], '1:1': [1080, 1080], '16:9': [1920, 1080] };
+    const [canvasW, canvasH] = dimsMap[ratio] || [1080, 1920];
+    const baseScale = Math.min(canvasW, canvasH) / 1080;
+    const isVert = canvasH > canvasW * 1.2;
+    const isBarFramed = isVert && (framingMode === 'fit-bars' || framingMode === 'blur-bg');
+    const useLetterboxAutoSize = !s.customPosition && isBarFramed && s.sizePreset !== 'custom' && (s.size === 56 || s.size === 72 || s.size === 88);
+    const designPx = useLetterboxAutoSize ? Math.max(36, Math.min(58, s.size * 0.65)) : s.size;
+    const fontPx = Math.max(14, Math.round(designPx * baseScale));
+    const scaleToBox = Math.max(0.12, (containerH || 300) / canvasH);
+
+    const previewFontPx = Math.max(6, fontPx * scaleToBox);
+    const autoTopY = s.position === 'Top' ? (isBarFramed ? 25.5 : 14) : s.position === 'Middle' ? 50 : (isBarFramed ? 68 : 84);
+    const yPct = s.customPosition ? s.posY : autoTopY;
+    const xPct = s.customPosition ? s.posX : 50;
+    const useTopAnchor = !s.customPosition && isBarFramed && s.position !== 'Middle';
+
+    boxEl.style.left = `${xPct}%`;
+    boxEl.style.top = `${yPct}%`;
+    boxEl.style.transform = useTopAnchor ? 'translate(-50%, 0)' : 'translate(-50%, -50%)';
+    boxEl.style.width = `${s.maxWidth}%`;
+    boxEl.style.textAlign = s.align;
+
+    textEl.style.fontFamily = `'${s.font}', 'Nirmala UI', sans-serif`;
+    textEl.style.fontSize = `${previewFontPx.toFixed(1)}px`;
+    textEl.style.fontWeight = s.bold ? '800' : '500';
+    textEl.style.color = s.color;
+    textEl.style.lineHeight = String(s.lineSpacing);
+    textEl.style.display = 'inline-block';
+    textEl.style.maxWidth = '100%';
+    textEl.style.wordBreak = 'break-word';
+
+    const padX = Math.max(2, s.padding * baseScale * scaleToBox);
+    const padY = Math.max(1.5, s.padding * 0.72 * baseScale * scaleToBox);
+    const isBox = s.background === 'Pill' || s.background === 'Box';
+    textEl.style.background = isBox ? hexToRgbaCss(s.bgColor, s.bgOpacity / 100) : 'transparent';
+    textEl.style.padding = isBox ? `${padY.toFixed(1)}px ${padX.toFixed(1)}px` : '0';
+    textEl.style.borderRadius = isBox ? `${Math.max(0, s.borderRadius * baseScale * scaleToBox).toFixed(1)}px` : '0';
+
+    const strokePx = isBox ? 0 : Math.max(0, s.outlineWidth * baseScale * scaleToBox);
+    const shPx = Math.max(0, s.shadow * baseScale * scaleToBox);
+    const shadows = [];
+    if (strokePx > 0) {
+      const o = strokePx.toFixed(2);
+      shadows.push(
+        `${o}px ${o}px 0 ${s.outlineColor}`,
+        `-${o}px ${o}px 0 ${s.outlineColor}`,
+        `${o}px -${o}px 0 ${s.outlineColor}`,
+        `-${o}px -${o}px 0 ${s.outlineColor}`
+      );
+    }
+    if (shPx > 0) {
+      shadows.push(`0 ${Math.max(1, shPx).toFixed(1)}px ${Math.max(2, shPx * 1.8).toFixed(1)}px rgba(0,0,0,0.88)`);
+    }
+    textEl.style.textShadow = shadows.length ? shadows.join(', ') : 'none';
+  }
+
+  function updateStageVideoBounds() {
+    const frame = $('#sourceVideoFrame');
+    const vid = $('#sourceVideo');
+    const bounds = $('#stageVideoBounds');
+    if (!frame || !bounds) return;
+    const fw = frame.clientWidth || 640;
+    const fh = frame.clientHeight || 390;
+    const vw = vid?.videoWidth || currentProject?.width || 16;
+    const vh = vid?.videoHeight || currentProject?.height || 9;
+    const ratio = vw / Math.max(1, vh);
+    let rw = fw;
+    let rh = fw / ratio;
+    if (rh > fh) {
+      rh = fh;
+      rw = fh * ratio;
+    }
+    bounds.style.width = `${Math.round(rw)}px`;
+    bounds.style.height = `${Math.round(rh)}px`;
+    bounds.style.left = `${Math.round((fw - rw) / 2)}px`;
+    bounds.style.top = `${Math.round((fh - rh) / 2)}px`;
+    bounds.style.inset = 'auto';
+  }
+
+  function updateStageCaptionText() {
+    const textEl = $('#stageCaptionText');
+    if (!textEl) return;
+    const cur = sourceVid?.currentTime || 0;
+    const cues = getCaptions();
+    const active = cues.find(c => cur >= Number(c.start) && cur <= Number(c.end));
+    textEl.textContent = (active && active.text) ? active.text : (cues[0]?.text || 'Sample Caption Preview · Drag to move');
+  }
+
+  function updateStageCaptionPreview() {
+    const bounds = $('#stageVideoBounds');
+    const box = $('#stageCaptionBox');
+    const textEl = $('#stageCaptionText');
+    const tag = $('#stageCapPosTag');
+    const guide = $('#stageSafeGuide');
+    if (!bounds || !box || !textEl) return;
+    updateStageCaptionText();
+    const s = getStyleSettings();
+    const framingMode = $('#framingSegments button.on')?.dataset.mode || 'fit-bars';
+    const ratio = (currentProject?.width && currentProject?.height && currentProject.width > currentProject.height) ? '16:9' : ($('.ratio-btn.active, .ratio-btn.on')?.dataset.ratio || '9:16');
+    applyCaptionVisualsToPreviewBox({
+      boxEl: box,
+      textEl,
+      style: s,
+      containerW: bounds.clientWidth || 500,
+      containerH: bounds.clientHeight || 320,
+      ratio,
+      framingMode
+    });
+    if (tag) tag.textContent = `${Math.round(s.posX)}%, ${Math.round(s.posY)}% · ${s.size}px`;
+    if (guide) {
+      const showGuide = s.safeArea && (box.classList.contains('selected') || box.classList.contains('dragging'));
+      guide.hidden = !showGuide;
+    }
+  }
+
+  function bindCaptionDrag({ boundsEl, boxEl, guideEl, getStyle, onUpdate, onCommit }) {
+    if (!boundsEl || !boxEl) return;
+    let dragging = false;
+    let startClientX = 0;
+    let startClientY = 0;
+    let startPosX = 50;
+    let startPosY = 82;
+
+    const getBoundsLimits = (s) => {
+      const rect = boundsEl.getBoundingClientRect();
+      const isVert = rect.height > rect.width * 1.15;
+      if (s.safeArea !== false) {
+        return { minX: 8, maxX: 92, minY: isVert ? 10 : 6, maxY: isVert ? 86 : 92 };
+      }
+      return { minX: 2, maxX: 98, minY: 2, maxY: 98 };
+    };
+
+    boxEl.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      dragging = true;
+      boxEl.focus({ preventScroll: true });
+      boxEl.classList.add('selected', 'dragging');
+      const s = getStyle();
+      startClientX = e.clientX;
+      startClientY = e.clientY;
+      startPosX = Number(s.posX ?? 50);
+      startPosY = Number(s.posY ?? (s.position === 'Top' ? 18 : s.position === 'Middle' ? 50 : 82));
+      if (guideEl) guideEl.hidden = s.safeArea === false;
+      try { boxEl.setPointerCapture(e.pointerId); } catch {}
+    });
+
+    boxEl.addEventListener('pointermove', (e) => {
+      if (!dragging) return;
+      const rect = boundsEl.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const s = getStyle();
+      const lim = getBoundsLimits(s);
+      const dxPct = ((e.clientX - startClientX) / rect.width) * 100;
+      const dyPct = ((e.clientY - startClientY) / rect.height) * 100;
+      const nextX = Number(clampVal(startPosX + dxPct, lim.minX, lim.maxX, 50).toFixed(1));
+      const nextY = Number(clampVal(startPosY + dyPct, lim.minY, lim.maxY, 82).toFixed(1));
+      onUpdate({ posX: nextX, posY: nextY, customPosition: true });
+    });
+
+    const endDrag = (e) => {
+      if (!dragging) return;
+      dragging = false;
+      boxEl.classList.remove('dragging');
+      try { boxEl.releasePointerCapture(e.pointerId); } catch {}
+      if (typeof onCommit === 'function') onCommit();
+    };
+    boxEl.addEventListener('pointerup', endDrag);
+    boxEl.addEventListener('pointercancel', endDrag);
+
+    boxEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      boxEl.classList.add('selected');
+      const s = getStyle();
+      if (guideEl) guideEl.hidden = s.safeArea === false;
+    });
+
+    boxEl.addEventListener('keydown', (e) => {
+      const step = e.shiftKey ? 5 : 1.5;
+      const s = getStyle();
+      const lim = getBoundsLimits(s);
+      let nx = Number(s.posX ?? 50);
+      let ny = Number(s.posY ?? 82);
+      if (e.key === 'ArrowLeft') nx -= step;
+      else if (e.key === 'ArrowRight') nx += step;
+      else if (e.key === 'ArrowUp') ny -= step;
+      else if (e.key === 'ArrowDown') ny += step;
+      else return;
+      e.preventDefault();
+      e.stopPropagation();
+      onUpdate({
+        posX: Number(clampVal(nx, lim.minX, lim.maxX, 50).toFixed(1)),
+        posY: Number(clampVal(ny, lim.minY, lim.maxY, 82).toFixed(1)),
+        customPosition: true
+      });
+      if (typeof onCommit === 'function') onCommit();
+    });
+  }
+
+  function applyStyleSettingsToUI(raw, { skipSave = false } = {}) {
+    const s = normalizeClientCaptionStyle(raw);
+    capCustomPositionFlag = s.customPosition;
+    if ($('#fontSelect')) $('#fontSelect').value = s.font;
+    if ($('#sizeSelect')) $('#sizeSelect').value = s.sizePreset;
+    if ($('#capSizeRange')) $('#capSizeRange').value = s.size;
+    if ($('#capSizeVal')) $('#capSizeVal').textContent = `${s.size} px`;
+    if ($('#capBoldToggle')) $('#capBoldToggle').checked = s.bold;
+    if ($('#capColorPicker')) $('#capColorPicker').value = s.color;
+    $$('.swatch').forEach(x => {
+      const match = (x.dataset.color || '').toLowerCase() === s.color.toLowerCase();
+      x.classList.toggle('active', match);
+      x.classList.toggle('on', match);
+    });
+    $$('#bgStyle .segmented-btn').forEach(b => {
+      const match = b.dataset.val === s.background;
+      b.classList.toggle('active', match);
+      b.classList.toggle('on', match);
+    });
+    $$('#posStyle .segmented-btn').forEach(b => {
+      const match = !s.customPosition && b.dataset.val === s.position;
+      b.classList.toggle('active', match);
+      b.classList.toggle('on', match);
+    });
+    $$('#alignStyle .segmented-btn').forEach(b => {
+      const match = b.dataset.align === s.align;
+      b.classList.toggle('active', match);
+      b.classList.toggle('on', match);
+    });
+    if ($('#capPosXRange')) $('#capPosXRange').value = s.posX;
+    if ($('#capPosYRange')) $('#capPosYRange').value = s.posY;
+    if ($('#capPosXVal')) $('#capPosXVal').textContent = `${s.posX}%`;
+    if ($('#capPosYVal')) $('#capPosYVal').textContent = `${s.posY}%`;
+    if ($('#capSafeAreaToggle')) $('#capSafeAreaToggle').checked = s.safeArea;
+    if ($('#capOutlineColorPicker')) $('#capOutlineColorPicker').value = s.outlineColor;
+    if ($('#capOutlineWidthRange')) $('#capOutlineWidthRange').value = s.outlineWidth;
+    if ($('#capOutlineWidthVal')) $('#capOutlineWidthVal').textContent = `${s.outlineWidth} px`;
+    if ($('#capShadowRange')) $('#capShadowRange').value = s.shadow;
+    if ($('#capShadowVal')) $('#capShadowVal').textContent = `${s.shadow} px`;
+    if ($('#capBgColorPicker')) $('#capBgColorPicker').value = s.bgColor;
+    if ($('#capBgOpacityRange')) $('#capBgOpacityRange').value = s.bgOpacity;
+    if ($('#capBgOpacityVal')) $('#capBgOpacityVal').textContent = `${s.bgOpacity}%`;
+    if ($('#capMaxWidthRange')) $('#capMaxWidthRange').value = s.maxWidth;
+    if ($('#capMaxWidthVal')) $('#capMaxWidthVal').textContent = `${s.maxWidth}%`;
+    if ($('#capLineSpacingRange')) $('#capLineSpacingRange').value = s.lineSpacing;
+    if ($('#capLineSpacingVal')) $('#capLineSpacingVal').textContent = `${s.lineSpacing}×`;
+    if ($('#capPaddingRange')) $('#capPaddingRange').value = s.padding;
+    if ($('#capPaddingVal')) $('#capPaddingVal').textContent = `${s.padding} px`;
+    if ($('#capRadiusRange')) $('#capRadiusRange').value = s.borderRadius;
+    if ($('#capRadiusVal')) $('#capRadiusVal').textContent = `${s.borderRadius} px`;
+    if ($('#karaokeToggle')) $('#karaokeToggle').checked = s.karaoke;
+
+    updateStageCaptionPreview();
+    if (typeof window._updateFramingPreview === 'function') window._updateFramingPreview();
+    if (!skipSave) scheduleSaveProjectCaptionStyle();
+  }
+
+  function syncCaptionChange({ save = true } = {}) {
+    updateStageCaptionPreview();
+    if (typeof window._updateFramingPreview === 'function') window._updateFramingPreview();
+    if (save) scheduleSaveProjectCaptionStyle();
+  }
+
   $$('#bgStyle .segmented-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       $$('#bgStyle .segmented-btn').forEach(b => { b.classList.remove('active'); b.classList.remove('on'); });
       btn.classList.add('active');
+      const val = btn.dataset.val;
+      // Set sensible visual defaults when switching background mode
+      if (val === 'Pill' || val === 'Box') {
+        if (Number($('#capBgOpacityRange')?.value) === 0) {
+          $('#capBgOpacityRange').value = 65;
+          $('#capBgOpacityVal').textContent = '65%';
+        }
+        if ($('#capRadiusRange')) {
+          const r = val === 'Pill' ? 10 : 4;
+          $('#capRadiusRange').value = r;
+          $('#capRadiusVal').textContent = `${r} px`;
+        }
+      } else if (val === 'Outline' && Number($('#capOutlineWidthRange')?.value) === 0) {
+        $('#capOutlineWidthRange').value = 4;
+        $('#capOutlineWidthVal').textContent = '4 px';
+      } else if (val === 'Shadow' && Number($('#capShadowRange')?.value) === 0) {
+        $('#capShadowRange').value = 4;
+        $('#capShadowVal').textContent = '4 px';
+      }
+      syncCaptionChange();
     });
   });
+
   $$('#posStyle .segmented-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       $$('#posStyle .segmented-btn').forEach(b => { b.classList.remove('active'); b.classList.remove('on'); });
       btn.classList.add('active');
+      capCustomPositionFlag = false;
+      const presetY = btn.dataset.val === 'Top' ? 18 : btn.dataset.val === 'Middle' ? 50 : 82;
+      if ($('#capPosXRange')) $('#capPosXRange').value = 50;
+      if ($('#capPosXVal')) $('#capPosXVal').textContent = '50%';
+      if ($('#capPosYRange')) $('#capPosYRange').value = presetY;
+      if ($('#capPosYVal')) $('#capPosYVal').textContent = `${presetY}%`;
+      syncCaptionChange();
     });
   });
+
+  $$('#alignStyle .segmented-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $$('#alignStyle .segmented-btn').forEach(b => { b.classList.remove('active'); b.classList.remove('on'); });
+      btn.classList.add('active');
+      syncCaptionChange();
+    });
+  });
+
   $$('.swatch').forEach(s => {
     s.addEventListener('click', () => {
       $$('.swatch').forEach(x => { x.classList.remove('active'); x.classList.remove('on'); });
       s.classList.add('active');
+      if ($('#capColorPicker') && s.dataset.color) $('#capColorPicker').value = s.dataset.color;
+      syncCaptionChange();
     });
   });
 
+  $('#capColorPicker')?.addEventListener('input', (e) => {
+    $$('.swatch').forEach(x => { x.classList.remove('active'); x.classList.remove('on'); });
+    syncCaptionChange();
+  });
+
+  $('#fontSelect')?.addEventListener('change', () => syncCaptionChange());
+  $('#sizeSelect')?.addEventListener('change', () => {
+    const map = { small: 56, medium: 72, large: 88 };
+    const px = map[$('#sizeSelect').value];
+    if (px) {
+      $('#capSizeRange').value = px;
+      $('#capSizeVal').textContent = `${px} px`;
+    }
+    syncCaptionChange();
+  });
+
+  function setMainSizePx(px) {
+    const v = Math.round(clampVal(px, 24, 140, 72));
+    if ($('#capSizeRange')) $('#capSizeRange').value = v;
+    if ($('#capSizeVal')) $('#capSizeVal').textContent = `${v} px`;
+    if ($('#sizeSelect')) {
+      $('#sizeSelect').value = v === 56 ? 'small' : v === 72 ? 'medium' : v === 88 ? 'large' : 'custom';
+    }
+    syncCaptionChange();
+  }
+  $('#capSizeRange')?.addEventListener('input', (e) => setMainSizePx(e.target.value));
+  $('#capSizeDecBtn')?.addEventListener('click', () => setMainSizePx((Number($('#capSizeRange')?.value) || 72) - 4));
+  $('#capSizeIncBtn')?.addEventListener('click', () => setMainSizePx((Number($('#capSizeRange')?.value) || 72) + 4));
+
+  function setMainPosXY(x, y) {
+    const safe = $('#capSafeAreaToggle')?.checked !== false;
+    const nx = Number(clampVal(x, safe ? 8 : 2, safe ? 92 : 98, 50).toFixed(1));
+    const ny = Number(clampVal(y, safe ? 8 : 2, safe ? 92 : 98, 82).toFixed(1));
+    capCustomPositionFlag = true;
+    $$('#posStyle .segmented-btn').forEach(b => { b.classList.remove('active'); b.classList.remove('on'); });
+    if ($('#capPosXRange')) $('#capPosXRange').value = nx;
+    if ($('#capPosXVal')) $('#capPosXVal').textContent = `${nx}%`;
+    if ($('#capPosYRange')) $('#capPosYRange').value = ny;
+    if ($('#capPosYVal')) $('#capPosYVal').textContent = `${ny}%`;
+    syncCaptionChange();
+  }
+
+  $('#capPosXRange')?.addEventListener('input', () => setMainPosXY($('#capPosXRange').value, $('#capPosYRange').value));
+  $('#capPosYRange')?.addEventListener('input', () => setMainPosXY($('#capPosXRange').value, $('#capPosYRange').value));
+  $('#capNudgeLeft')?.addEventListener('click', () => setMainPosXY(Number($('#capPosXRange').value) - 2, Number($('#capPosYRange').value)));
+  $('#capNudgeRight')?.addEventListener('click', () => setMainPosXY(Number($('#capPosXRange').value) + 2, Number($('#capPosYRange').value)));
+  $('#capNudgeUp')?.addEventListener('click', () => setMainPosXY(Number($('#capPosXRange').value), Number($('#capPosYRange').value) - 2));
+  $('#capNudgeDown')?.addEventListener('click', () => setMainPosXY(Number($('#capPosXRange').value), Number($('#capPosYRange').value) + 2));
+
+  $('#capSafeAreaToggle')?.addEventListener('change', () => {
+    if (capCustomPositionFlag) setMainPosXY($('#capPosXRange').value, $('#capPosYRange').value);
+    else syncCaptionChange();
+  });
+
+  $('#resetCapPosBtn')?.addEventListener('click', () => {
+    capCustomPositionFlag = false;
+    $$('#posStyle .segmented-btn').forEach(b => {
+      const on = b.dataset.val === 'Bottom';
+      b.classList.toggle('active', on);
+      b.classList.toggle('on', on);
+    });
+    if ($('#capPosXRange')) $('#capPosXRange').value = 50;
+    if ($('#capPosXVal')) $('#capPosXVal').textContent = '50%';
+    if ($('#capPosYRange')) $('#capPosYRange').value = 82;
+    if ($('#capPosYVal')) $('#capPosYVal').textContent = '82%';
+    $$('#alignStyle .segmented-btn').forEach(b => {
+      const on = b.dataset.align === 'center';
+      b.classList.toggle('active', on);
+      b.classList.toggle('on', on);
+    });
+    syncCaptionChange();
+    toast('Caption position reset to default', 'success');
+  });
+
+  $('#resetCapStyleBtn')?.addEventListener('click', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    applyStyleSettingsToUI(DEFAULT_CLIENT_CAP_STYLE);
+    toast('Caption style reset to defaults', 'success');
+  });
+
+  [
+    ['#capBoldToggle', 'change'],
+    ['#capOutlineColorPicker', 'input'],
+    ['#capOutlineWidthRange', 'input', '#capOutlineWidthVal', v => `${v} px`],
+    ['#capShadowRange', 'input', '#capShadowVal', v => `${v} px`],
+    ['#capBgColorPicker', 'input'],
+    ['#capBgOpacityRange', 'input', '#capBgOpacityVal', v => `${v}%`],
+    ['#capMaxWidthRange', 'input', '#capMaxWidthVal', v => `${v}%`],
+    ['#capLineSpacingRange', 'input', '#capLineSpacingVal', v => `${v}×`],
+    ['#capPaddingRange', 'input', '#capPaddingVal', v => `${v} px`],
+    ['#capRadiusRange', 'input', '#capRadiusVal', v => `${v} px`],
+    ['#karaokeToggle', 'change']
+  ].forEach(([sel, evt, valSel, fmtFn]) => {
+    $(sel)?.addEventListener(evt, (e) => {
+      if (valSel && $(valSel)) $(valSel).textContent = fmtFn(e.target.value);
+      syncCaptionChange();
+    });
+  });
+
+  bindCaptionDrag({
+    boundsEl: $('#stageVideoBounds'),
+    boxEl: $('#stageCaptionBox'),
+    guideEl: $('#stageSafeGuide'),
+    getStyle: () => getStyleSettings(),
+    onUpdate: ({ posX, posY }) => setMainPosXY(posX, posY),
+    onCommit: () => scheduleSaveProjectCaptionStyle()
+  });
+
+  $('#sourceVideoFrame')?.addEventListener('click', (e) => {
+    if (!e.target.closest('#stageCaptionBox')) {
+      $('#stageCaptionBox')?.classList.remove('selected');
+      if ($('#stageSafeGuide')) $('#stageSafeGuide').hidden = true;
+    }
+  });
+
   function getStyleSettings() {
-    const sizeMap = { small: 56, medium: 72, large: 88 };
-    const activeColor = $('.swatch.active, .swatch.on')?.dataset.color || '#ffffff';
+    const activeSwatchColor = $('.swatch.active, .swatch.on')?.dataset.color;
+    const pickerColor = $('#capColorPicker')?.value;
+    const color = pickerColor || activeSwatchColor || '#FFFFFF';
     const activeBg = $('#bgStyle .segmented-btn.active, #bgStyle .segmented-btn.on')?.dataset.val || 'Pill';
     const activePos = $('#posStyle .segmented-btn.active, #posStyle .segmented-btn.on')?.dataset.val || 'Bottom';
-    return {
+    const activeAlign = $('#alignStyle .segmented-btn.active, #alignStyle .segmented-btn.on')?.dataset.align || 'center';
+    const sizePreset = $('#sizeSelect')?.value || 'medium';
+    const size = Math.round(clampVal($('#capSizeRange')?.value, 24, 140, 72));
+    return normalizeClientCaptionStyle({
       font: $('#fontSelect')?.value || 'Nirmala UI',
-      size: sizeMap[$('#sizeSelect')?.value] || 72,
-      color: activeColor,
+      sizePreset,
+      size,
+      bold: $('#capBoldToggle')?.checked ?? true,
+      color,
+      outlineColor: $('#capOutlineColorPicker')?.value || '#000000',
+      outlineWidth: $('#capOutlineWidthRange')?.value,
+      shadow: $('#capShadowRange')?.value,
       background: activeBg,
+      bgColor: $('#capBgColorPicker')?.value || '#000000',
+      bgOpacity: $('#capBgOpacityRange')?.value,
       position: activePos,
+      customPosition: capCustomPositionFlag,
+      posX: $('#capPosXRange')?.value ?? 50,
+      posY: $('#capPosYRange')?.value ?? 82,
+      align: activeAlign,
+      lineSpacing: $('#capLineSpacingRange')?.value ?? 1.15,
+      maxWidth: $('#capMaxWidthRange')?.value ?? 82,
+      padding: $('#capPaddingRange')?.value ?? 10,
+      borderRadius: $('#capRadiusRange')?.value ?? 10,
+      safeArea: $('#capSafeAreaToggle')?.checked ?? true,
       karaoke: $('#karaokeToggle')?.checked ?? false
-    };
+    });
   }
 
   /* ── Mode Tabs & Duration Estimates ─────────────────────── */
@@ -5780,8 +6766,14 @@
     bgBtn?.click();
     const posBtn = $(`#posStyle .segmented-btn[data-val="${cfg.pos}"]`);
     posBtn?.click();
-    if ($('#sizeSelect')) $('#sizeSelect').value = cfg.size;
-    if ($('#karaokeToggle')) $('#karaokeToggle').checked = cfg.karaoke;
+    if ($('#sizeSelect')) {
+      $('#sizeSelect').value = cfg.size;
+      $('#sizeSelect').dispatchEvent(new Event('change'));
+    }
+    if ($('#karaokeToggle')) {
+      $('#karaokeToggle').checked = cfg.karaoke;
+      $('#karaokeToggle').dispatchEvent(new Event('change'));
+    }
 
     const shieldToggle = $('#shieldEnableToggle');
     if (shieldToggle) {
@@ -5909,11 +6901,16 @@
       }
 
       if (previewSub && previewSubText) {
-        previewSub.style.top = style.position === 'Top' ? (mode === 'crop-fill' ? '23%' : '25.5%') : style.position === 'Middle' ? '50%' : '68%';
-        previewSub.style.transform = style.position === 'Middle' ? 'translateY(-50%)' : 'none';
-        previewSubText.style.color = style.color || '#FFFFFF';
-        previewSubText.style.background = style.background === 'Pill' ? 'rgba(0,0,0,0.68)' : 'transparent';
-        previewSubText.style.textShadow = style.background === 'Pill' ? 'none' : '0 1px 3px rgba(0,0,0,0.95)';
+        const mockup = $('#wmPhoneMockup');
+        applyCaptionVisualsToPreviewBox({
+          boxEl: previewSub,
+          textEl: previewSubText,
+          style,
+          containerW: mockup?.clientWidth || 130,
+          containerH: mockup?.clientHeight || 231,
+          ratio: '9:16',
+          framingMode: mode
+        });
       }
 
       if (previewBottom) {
@@ -5927,6 +6924,7 @@
       if (partPill) partPill.textContent = `Preview: ${samplePart}`;
       if (previewPart) previewPart.textContent = samplePart;
     };
+    window._updateFramingPreview = updateFramingPreview;
 
     framingBtns.forEach(btn => {
       btn.addEventListener('click', () => {
@@ -5974,6 +6972,7 @@
     $('#editHookStyle')?.addEventListener('change', updateModalPhoneMock);
     $('#editBottomTextInput')?.addEventListener('input', updateModalPhoneMock);
     $('#editPartInput')?.addEventListener('input', updateModalPhoneMock);
+    $('#editFramingMode')?.addEventListener('change', updateModalPhoneMock);
 
     $$('#editHookColors button').forEach(sw => {
       sw.addEventListener('click', () => {
@@ -5983,6 +6982,141 @@
         updateModalPhoneMock();
       });
     });
+
+    const setEditModalSize = (px) => {
+      if (!editClipStyleState) return;
+      const v = Math.round(clampVal(px, 24, 140, 72));
+      editClipStyleState.size = v;
+      editClipStyleState.sizePreset = v === 56 ? 'small' : v === 72 ? 'medium' : v === 88 ? 'large' : 'custom';
+      syncModalCapInputsFromState();
+      updateModalPhoneMock();
+    };
+    const setEditModalPos = (x, y) => {
+      if (!editClipStyleState) return;
+      const safe = editClipStyleState.safeArea !== false;
+      editClipStyleState.customPosition = true;
+      editClipStyleState.posX = Number(clampVal(x, safe ? 8 : 2, safe ? 92 : 98, 50).toFixed(1));
+      editClipStyleState.posY = Number(clampVal(y, safe ? 8 : 2, safe ? 92 : 98, 68).toFixed(1));
+      syncModalCapInputsFromState();
+      updateModalPhoneMock();
+    };
+
+    $('#editCapSizePreset')?.addEventListener('change', (e) => {
+      const map = { small: 56, medium: 72, large: 88 };
+      if (map[e.target.value]) setEditModalSize(map[e.target.value]);
+    });
+    $('#editCapSizeRange')?.addEventListener('input', (e) => setEditModalSize(e.target.value));
+    $('#editCapSizeDec')?.addEventListener('click', () => setEditModalSize((editClipStyleState?.size || 72) - 4));
+    $('#editCapSizeInc')?.addEventListener('click', () => setEditModalSize((editClipStyleState?.size || 72) + 4));
+    $('#editCapPosXRange')?.addEventListener('input', (e) => setEditModalPos(e.target.value, editClipStyleState?.posY ?? 68));
+    $('#editCapPosYRange')?.addEventListener('input', (e) => setEditModalPos(editClipStyleState?.posX ?? 50, e.target.value));
+    $('#editCapNudgeLeft')?.addEventListener('click', () => setEditModalPos((editClipStyleState?.posX ?? 50) - 2, editClipStyleState?.posY ?? 68));
+    $('#editCapNudgeRight')?.addEventListener('click', () => setEditModalPos((editClipStyleState?.posX ?? 50) + 2, editClipStyleState?.posY ?? 68));
+    $('#editCapNudgeUp')?.addEventListener('click', () => setEditModalPos(editClipStyleState?.posX ?? 50, (editClipStyleState?.posY ?? 68) - 2));
+    $('#editCapNudgeDown')?.addEventListener('click', () => setEditModalPos(editClipStyleState?.posX ?? 50, (editClipStyleState?.posY ?? 68) + 2));
+
+    $$('#editCapAlignSegs .segmented-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (!editClipStyleState) return;
+        editClipStyleState.align = btn.dataset.align || 'center';
+        syncModalCapInputsFromState();
+        updateModalPhoneMock();
+      });
+    });
+
+    $('#editCapSafeArea')?.addEventListener('change', (e) => {
+      if (!editClipStyleState) return;
+      editClipStyleState.safeArea = e.target.checked;
+      if (editClipStyleState.customPosition) setEditModalPos(editClipStyleState.posX, editClipStyleState.posY);
+      else { syncModalCapInputsFromState(); updateModalPhoneMock(); }
+    });
+
+    $('#editResetCapPosBtn')?.addEventListener('click', () => {
+      if (!editClipStyleState) return;
+      editClipStyleState.customPosition = false;
+      editClipStyleState.position = 'Bottom';
+      editClipStyleState.posX = 50;
+      editClipStyleState.posY = 68;
+      editClipStyleState.align = 'center';
+      syncModalCapInputsFromState();
+      updateModalPhoneMock();
+    });
+
+    $('#editResetCapStyleBtn')?.addEventListener('click', () => {
+      editClipStyleState = normalizeClientCaptionStyle(DEFAULT_CLIENT_CAP_STYLE);
+      syncModalCapInputsFromState();
+      updateModalPhoneMock();
+    });
+
+    $('#editCapFont')?.addEventListener('change', (e) => { if (editClipStyleState) { editClipStyleState.font = e.target.value; updateModalPhoneMock(); } });
+    $('#editCapBgStyle')?.addEventListener('change', (e) => {
+      if (!editClipStyleState) return;
+      editClipStyleState.background = e.target.value;
+      if ((e.target.value === 'Pill' || e.target.value === 'Box') && editClipStyleState.bgOpacity === 0) editClipStyleState.bgOpacity = 65;
+      if (e.target.value === 'Outline' && editClipStyleState.outlineWidth === 0) editClipStyleState.outlineWidth = 4;
+      if (e.target.value === 'Shadow' && editClipStyleState.shadow === 0) editClipStyleState.shadow = 4;
+      syncModalCapInputsFromState();
+      updateModalPhoneMock();
+    });
+    $('#editCapColor')?.addEventListener('input', (e) => { if (editClipStyleState) { editClipStyleState.color = e.target.value; updateModalPhoneMock(); } });
+    $('#editCapBold')?.addEventListener('change', (e) => { if (editClipStyleState) { editClipStyleState.bold = e.target.checked; updateModalPhoneMock(); } });
+    $('#editCapOutlineColor')?.addEventListener('input', (e) => { if (editClipStyleState) { editClipStyleState.outlineColor = e.target.value; updateModalPhoneMock(); } });
+    $('#editCapOutlineWidth')?.addEventListener('input', (e) => { if (editClipStyleState) { editClipStyleState.outlineWidth = Number(e.target.value); syncModalCapInputsFromState(); updateModalPhoneMock(); } });
+    $('#editCapBgColor')?.addEventListener('input', (e) => { if (editClipStyleState) { editClipStyleState.bgColor = e.target.value; updateModalPhoneMock(); } });
+    $('#editCapBgOpacity')?.addEventListener('input', (e) => { if (editClipStyleState) { editClipStyleState.bgOpacity = Number(e.target.value); syncModalCapInputsFromState(); updateModalPhoneMock(); } });
+    $('#editCapShadow')?.addEventListener('input', (e) => { if (editClipStyleState) { editClipStyleState.shadow = Number(e.target.value); syncModalCapInputsFromState(); updateModalPhoneMock(); } });
+    $('#editCapMaxWidth')?.addEventListener('input', (e) => { if (editClipStyleState) { editClipStyleState.maxWidth = Number(e.target.value); syncModalCapInputsFromState(); updateModalPhoneMock(); } });
+    $('#editCapLineSpacing')?.addEventListener('input', (e) => { if (editClipStyleState) { editClipStyleState.lineSpacing = Number(e.target.value); syncModalCapInputsFromState(); updateModalPhoneMock(); } });
+    $('#editCapPadding')?.addEventListener('input', (e) => { if (editClipStyleState) { editClipStyleState.padding = Number(e.target.value); syncModalCapInputsFromState(); updateModalPhoneMock(); } });
+    $('#editCapRadius')?.addEventListener('input', (e) => { if (editClipStyleState) { editClipStyleState.borderRadius = Number(e.target.value); syncModalCapInputsFromState(); updateModalPhoneMock(); } });
+
+    bindCaptionDrag({
+      boundsEl: $('#editModalPhoneMock'),
+      boxEl: $('#mockSubtitleBox'),
+      guideEl: $('#mockSafeGuide'),
+      getStyle: () => editClipStyleState || getStyleSettings(),
+      onUpdate: ({ posX, posY }) => setEditModalPos(posX, posY)
+    });
+  }
+
+  let editClipStyleState = null;
+
+  function syncModalCapInputsFromState() {
+    if (!editClipStyleState) return;
+    const s = editClipStyleState;
+    if ($('#editCapSizePreset')) $('#editCapSizePreset').value = s.sizePreset;
+    if ($('#editCapSizeRange')) $('#editCapSizeRange').value = s.size;
+    if ($('#editCapSizeVal')) $('#editCapSizeVal').textContent = `${s.size} px`;
+    if ($('#editCapPosXRange')) $('#editCapPosXRange').value = s.posX;
+    if ($('#editCapPosYRange')) $('#editCapPosYRange').value = s.posY;
+    if ($('#editCapPosXVal')) $('#editCapPosXVal').textContent = `${s.posX}%`;
+    if ($('#editCapPosYVal')) $('#editCapPosYVal').textContent = `${s.posY}%`;
+    $$('#editCapAlignSegs .segmented-btn').forEach(b => {
+      const on = b.dataset.align === s.align;
+      b.classList.toggle('active', on);
+      b.classList.toggle('on', on);
+    });
+    if ($('#editCapSafeArea')) $('#editCapSafeArea').checked = s.safeArea;
+    if ($('#editCapFont')) $('#editCapFont').value = s.font;
+    if ($('#editCapBgStyle')) $('#editCapBgStyle').value = s.background;
+    if ($('#editCapColor')) $('#editCapColor').value = s.color;
+    if ($('#editCapBold')) $('#editCapBold').checked = s.bold;
+    if ($('#editCapOutlineColor')) $('#editCapOutlineColor').value = s.outlineColor;
+    if ($('#editCapOutlineWidth')) $('#editCapOutlineWidth').value = s.outlineWidth;
+    if ($('#editCapOutlineVal')) $('#editCapOutlineVal').textContent = `${s.outlineWidth}px`;
+    if ($('#editCapBgColor')) $('#editCapBgColor').value = s.bgColor;
+    if ($('#editCapBgOpacity')) $('#editCapBgOpacity').value = s.bgOpacity;
+    if ($('#editCapBgOpacityVal')) $('#editCapBgOpacityVal').textContent = `${s.bgOpacity}%`;
+    if ($('#editCapShadow')) $('#editCapShadow').value = s.shadow;
+    if ($('#editCapShadowVal')) $('#editCapShadowVal').textContent = `${s.shadow}px`;
+    if ($('#editCapMaxWidth')) $('#editCapMaxWidth').value = s.maxWidth;
+    if ($('#editCapWidthVal')) $('#editCapWidthVal').textContent = `${s.maxWidth}%`;
+    if ($('#editCapLineSpacing')) $('#editCapLineSpacing').value = s.lineSpacing;
+    if ($('#editCapSpacingVal')) $('#editCapSpacingVal').textContent = `${s.lineSpacing}×`;
+    if ($('#editCapPadding')) $('#editCapPadding').value = s.padding;
+    if ($('#editCapPaddingVal')) $('#editCapPaddingVal').textContent = `${s.padding}px`;
+    if ($('#editCapRadius')) $('#editCapRadius').value = s.borderRadius;
+    if ($('#editCapRadiusVal')) $('#editCapRadiusVal').textContent = `${s.borderRadius}px`;
   }
 
   function updateModalPhoneMock() {
@@ -5991,6 +7125,29 @@
     const hookCol = $('#editHookColors button.on')?.dataset.color || '#FFE500';
     const btm = $('#editBottomTextInput')?.value?.trim() || 'खाने कमाने का ठिकाना नहीं';
     const part = $('#editPartInput')?.value?.trim() || 'Part-1';
+    const framingMode = $('#editFramingMode')?.value || 'fit-bars';
+    const ratio = activeEditingClip?.ratio || $('.ratio-btn.active, .ratio-btn.on')?.dataset.ratio || '9:16';
+
+    const mock = $('#editModalPhoneMock');
+    const mockVid = $('#mockVideoBox');
+    if (mock && mockVid) {
+      if (ratio === '16:9') {
+        mock.style.width = '240px';
+        mock.style.height = '135px';
+        mockVid.style.top = '0';
+        mockVid.style.height = '100%';
+      } else if (ratio === '1:1') {
+        mock.style.width = '200px';
+        mock.style.height = '200px';
+        mockVid.style.top = framingMode === 'crop-fill' ? '0' : '22%';
+        mockVid.style.height = framingMode === 'crop-fill' ? '100%' : '56%';
+      } else {
+        mock.style.width = '180px';
+        mock.style.height = ratio === '4:5' ? '225px' : '320px';
+        mockVid.style.top = framingMode === 'crop-fill' ? '0' : '34.17%';
+        mockVid.style.height = framingMode === 'crop-fill' ? '100%' : '31.66%';
+      }
+    }
 
     const mockTop = $('#mockTopBadge');
     if (mockTop) {
@@ -6024,6 +7181,25 @@
       mockPart.textContent = part;
       mockPart.style.display = part ? 'inline-block' : 'none';
     }
+
+    const subBox = $('#mockSubtitleBox');
+    const subTxt = $('#mockSubtitleText');
+    const subTag = $('#mockSubPosTag');
+    const s = editClipStyleState || getStyleSettings();
+    if (subBox && subTxt) {
+      const sampleLine = activeEditingClip?.captions?.[0]?.text || 'Live caption preview';
+      subTxt.textContent = sampleLine;
+      applyCaptionVisualsToPreviewBox({
+        boxEl: subBox,
+        textEl: subTxt,
+        style: s,
+        containerW: mock?.clientWidth || 180,
+        containerH: mock?.clientHeight || 320,
+        ratio,
+        framingMode
+      });
+      if (subTag) subTag.textContent = `${Math.round(s.posX)}%, ${Math.round(s.posY)}%`;
+    }
   }
 
   function openClipEditModal(clip) {
@@ -6047,6 +7223,10 @@
       }
     });
 
+    editClipStyleState = normalizeClientCaptionStyle(clip.style || currentProject?.captionStyle || getStyleSettings());
+    syncModalCapInputsFromState();
+    $('#mockSubtitleBox')?.classList.remove('selected');
+    if ($('#mockSafeGuide')) $('#mockSafeGuide').hidden = true;
     updateModalPhoneMock();
     modal.classList.add('open');
   }
@@ -6055,6 +7235,7 @@
     const modal = $('#clipEditModal');
     if (modal) modal.classList.remove('open');
     activeEditingClip = null;
+    editClipStyleState = null;
   }
 
   async function handleSaveClipEdit() {
@@ -6070,6 +7251,7 @@
     const bottomText = ($('#editBottomTextInput')?.value || '').trim();
     const partBadge = ($('#editPartInput')?.value || '').trim();
     const framingMode = $('#editFramingMode')?.value || 'fit-bars';
+    const clipStyle = normalizeClientCaptionStyle(editClipStyleState || getStyleSettings());
 
     try {
       const res = await fetch(`/api/projects/${currentProject.id}/render`, {
@@ -6090,7 +7272,7 @@
           bottomText,
           partBadge,
           clipTitle: partBadge || clip.title,
-          style: getStyleSettings(),
+          style: clipStyle,
           watermark: getWatermarkSettings(),
           copyrightShield: getCopyrightShieldSettings()
         })
@@ -6099,7 +7281,7 @@
       const d = await res.json();
       if (!res.ok) throw new Error(d.error || 'Failed to re-render clip');
 
-      // Update clip reference
+      // Update clip reference & preserve its customized caption style
       clip.jobId = d.jobId;
       clip.headerHook = headerHook;
       clip.headerStyle = headerStyle;
@@ -6108,10 +7290,11 @@
       clip.partBadge = partBadge;
       clip.title = partBadge || clip.title;
       clip.framingMode = framingMode;
+      clip.style = clipStyle;
       clip.downloadUrl = `/api/jobs/${d.jobId}/download`;
 
       closeClipEditModal();
-      toast('Clip updated! Re-rendering with preserved subtitles…', 'success');
+      toast('Clip updated! Re-rendering with custom caption settings…', 'success');
 
       // Refresh card state and resume polling
       renderClipCards(currentProject.autoClips);

@@ -413,6 +413,77 @@ describe('ClipMaster HTTP API & Security Integration', () => {
     assert.equal(fs.existsSync(path.join(tmpData, 'exports', `${rrData.jobId}.srt`)), false);
   });
 
+  it('persists customized caption style across PATCH, auto-shorts, and clip re-render', async () => {
+    const projectId = crypto.randomUUID();
+    const clipId = crypto.randomUUID();
+    fs.writeFileSync(path.join(tmpData, 'uploads', `${projectId}.mp4`), 'video');
+    fs.writeFileSync(path.join(tmpData, 'uploads', `${projectId}.en-US.vtt`), 'WEBVTT\n\n00:00:01.000 --> 00:00:04.000\nCustom style test line\n');
+
+    const dbPath = path.join(tmpData, 'projects.json');
+    fs.writeFileSync(dbPath, JSON.stringify([{
+      id: projectId,
+      filename: `${projectId}.mp4`,
+      name: 'Caption Persist Test',
+      duration: 20,
+      width: 1080,
+      height: 1920,
+      hasAudio: false,
+      autoClips: [{ jobId: clipId, title: 'Part-1', start: 0, end: 5, captions: [{ start: 1, end: 4, text: 'Hello' }] }]
+    }]));
+
+    const customStyle = {
+      font: 'Montserrat',
+      sizePreset: 'custom',
+      size: 92,
+      bold: false,
+      color: '#C8FF63',
+      background: 'Box',
+      bgColor: '#102030',
+      bgOpacity: 75,
+      customPosition: true,
+      posX: 35,
+      posY: 72,
+      align: 'right',
+      lineSpacing: 1.4,
+      maxWidth: 65,
+      padding: 16,
+      borderRadius: 6,
+      safeArea: true
+    };
+
+    const patchRes = await origFetch(`${baseUrl}/api/projects/${projectId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ captionStyle: customStyle })
+    });
+    assert.equal(patchRes.status, 200);
+    const patched = await patchRes.json();
+    assert.equal(patched.project.captionStyle.size, 92);
+    assert.equal(patched.project.captionStyle.posX, 35);
+    assert.equal(patched.project.captionStyle.align, 'right');
+
+    const renderRes = await origFetch(`${baseUrl}/api/projects/${projectId}/render`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        clipJobId: clipId,
+        start: 0,
+        end: 5,
+        ratio: '9:16',
+        style: customStyle
+      })
+    });
+    assert.equal(renderRes.status, 202);
+    const rr = await renderRes.json();
+    const getProj = await (await origFetch(`${baseUrl}/api/projects/${projectId}`)).json();
+    assert.equal(getProj.project.autoClips[0].style.size, 92);
+    assert.equal(getProj.project.autoClips[0].style.posX, 35);
+    assert.equal(getProj.project.autoClips[0].style.posY, 72);
+    assert.equal(getProj.project.autoClips[0].style.align, 'right');
+    await origFetch(`${baseUrl}/api/jobs/${rr.jobId}/cancel`, { method: 'POST' });
+    await origFetch(`${baseUrl}/api/projects/${projectId}`, { method: 'DELETE' });
+  });
+
   it('generates local SVG QR codes via /api/qr', async () => {
     const qrRes = await origFetch(`${baseUrl}/api/qr?text=${encodeURIComponent('http://192.168.1.5:4173')}`);
     assert.equal(qrRes.status, 200);

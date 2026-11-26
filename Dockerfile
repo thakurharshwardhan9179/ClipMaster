@@ -1,4 +1,4 @@
-FROM node:20-bookworm-slim
+FROM node:22-bookworm-slim
 
 # Install system dependencies: FFmpeg, ffprobe, Python 3, pip, and Unicode/Indian fonts
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -21,7 +21,7 @@ RUN fc-cache -f -v
 
 # Link python and install latest yt-dlp globally
 RUN ln -sf /usr/bin/python3 /usr/bin/python \
-    && pip3 install --no-cache-dir --break-system-packages yt-dlp
+    && pip3 install --no-cache-dir --break-system-packages "yt-dlp[default]"
 
 # Hugging Face Spaces standard non-root user (UID 1000)
 RUN useradd -m -u 1000 user

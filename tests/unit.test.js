@@ -166,6 +166,58 @@ describe('lib/captions', () => {
     // Long hook wraps onto multiple lines instead of truncating at 2 lines
     assert.ok(ass.includes('Babita'));
   });
+
+  it('validates custom caption style, safe area clamping, alignment, box styling, and line spacing in toAss', () => {
+    // Out-of-bounds values get clamped to safe area when safeArea=true, and full frame when safeArea=false
+    const clampedSafe = captions.normalizeCaptionStyle({ size: 220, customPosition: true, posX: 99, posY: 1, safeArea: true, align: 'left', maxWidth: 20 });
+    assert.equal(clampedSafe.size, 140);
+    assert.equal(clampedSafe.posX, 92);
+    assert.equal(clampedSafe.posY, 8);
+    assert.equal(clampedSafe.maxWidth, 35);
+
+    const clampedFree = captions.normalizeCaptionStyle({ customPosition: true, posX: 99, posY: 1, safeArea: false });
+    assert.equal(clampedFree.posX, 98);
+    assert.equal(clampedFree.posY, 2);
+
+    const customAss = captions.toAss(
+      [{ start: 0, end: 3, text: 'First long line of caption text here and second part' }],
+      0,
+      5,
+      {
+        font: 'Segoe UI',
+        sizePreset: 'custom',
+        size: 96,
+        bold: false,
+        color: '#C8FF63',
+        outlineColor: '#FF0000',
+        outlineWidth: 6,
+        shadow: 5,
+        background: 'Outline',
+        bgColor: '#112233',
+        bgOpacity: 80,
+        customPosition: true,
+        posX: 30,
+        posY: 40,
+        align: 'left',
+        lineSpacing: 1.5,
+        maxWidth: 45,
+        padding: 14,
+        safeArea: true
+      },
+      1920,
+      1080,
+      null,
+      { framingMode: 'fit-bars' }
+    );
+    // Bold=0, custom primary & outline colors, custom alignment \an4 (left), multiple spaced Dialogue lines
+    assert.ok(customAss.includes('Style: Default,Segoe UI,96,&H0063FFC8,'));
+    assert.ok(customAss.includes('&H000000FF,'));
+    assert.ok(customAss.includes(',0,0,0,0,100,100,0,0,1,6,5,4,'));
+    const subLines = customAss.split('\n').filter(l => l.startsWith('Dialogue: 0,'));
+    assert.ok(subLines.length >= 2);
+    assert.ok(subLines[0].includes('{\\an4\\pos('));
+    assert.notEqual(subLines[0].match(/pos\([^)]+\)/)[0], subLines[1].match(/pos\([^)]+\)/)[0]);
+  });
 });
 
 describe('lib/highlights', () => {

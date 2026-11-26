@@ -28,6 +28,7 @@ const {
   getClientIp
 } = require('./lib/security');
 const {
+  normalizeCaptionStyle,
   parseVtt,
   listProjectVttFiles,
   chooseCaptionTrack,
@@ -598,8 +599,8 @@ function createApp(config = {}) {
     }
 
     let assEscaped = null;
+    const style = normalizeCaptionStyle(options.style || project.captionStyle || {});
     if ((captions.length && captionMode !== 'Separate .srt') || hasWatermark || hasOverlay) {
-      const style = options.style || {};
       const overlay = {
         headerHook: options.headerHook,
         headerStyle: options.headerStyle || 'card',
@@ -675,6 +676,7 @@ function createApp(config = {}) {
       bottomText: options.bottomText || null,
       partBadge: options.partBadge || null,
       captions,
+      style,
       ratio,
       resolution: options.resolution || '1080p',
       startedAt: Date.now()
@@ -1424,7 +1426,8 @@ function createApp(config = {}) {
         let body;
         try { body = await parseBody(req); } catch (e) { return json(res, 400, { error: e.message }); }
         const updated = await withProject(project.id, {
-          name: body.name !== undefined ? safeName(body.name).replace(/_/g, ' ') : project.name
+          name: body.name !== undefined ? safeName(body.name).replace(/_/g, ' ') : project.name,
+          captionStyle: body.captionStyle !== undefined ? normalizeCaptionStyle(body.captionStyle) : project.captionStyle
         });
         return json(res, 200, { ok: true, project: sanitizeProject(updated) });
       }
@@ -1572,7 +1575,7 @@ function createApp(config = {}) {
             removeClipArtifacts(old.jobId);
           });
 
-          const style = body.style || { font: 'Nirmala UI', size: 72, color: '#ffffff', background: 'Pill', position: 'Bottom' };
+          const style = normalizeCaptionStyle(body.style || project.captionStyle || {});
           const ratio = parseRatio(body.ratio || '9:16');
           const resolution = body.resolution || '1080p';
           const watermark = body.watermark || null;
@@ -1619,11 +1622,13 @@ function createApp(config = {}) {
             ratio: j.ratio,
             speedShift: j.speedShift,
             captions: j.captions,
+            style: j.style,
             downloadUrl: `/api/jobs/${j.id}/download`
           }));
 
           await withProject(project.id, {
             autoClips: clips,
+            captionStyle: style,
             autoMode: mode,
             segmentSeconds,
             captionLanguage: track?.language || null,
@@ -1677,12 +1682,18 @@ function createApp(config = {}) {
                 ratio: options.ratio || c.ratio,
                 speedShift: job.speedShift,
                 captions: job.captions,
+                style: job.style,
                 downloadUrl: `/api/jobs/${job.id}/download`
               };
             });
-            await withProject(project.id, { autoClips: updatedClips });
+            await withProject(project.id, {
+              autoClips: updatedClips,
+              captionStyle: options.style ? job.style : renderProject.captionStyle
+            });
             cancelJob(oldJobId);
             removeClipArtifacts(oldJobId);
+          } else if (options.style) {
+            await withProject(project.id, { captionStyle: job.style });
           }
 
           return json(res, 202, {
