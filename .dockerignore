@@ -4,6 +4,14 @@ data/uploads/*
 data/exports/*
 data/projects.json
 data/accounts.json
+data/schedule.json
+data/.access_key
+data/.session_secret
+data/*.ass
+clipmaster-cloud.zip
+ClipMaster_Cloud.ipynb
+tests/
+scripts/
 *.log
 index.html.bak*
 node_modules

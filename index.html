@@ -3550,6 +3550,31 @@
                   <span>Karaoke word highlight</span>
                   <input type="checkbox" id="karaokeToggle">
                 </div>
+                <label>
+                  Caption Animation
+                  <select id="captionAnimMode">
+                    <option value="none" selected>Normal</option>
+                    <option value="karaoke">Karaoke Sweep (\kf)</option>
+                    <option value="word-pop">Word Pop (Hormozi Style)</option>
+                  </select>
+                </label>
+                <label>
+                  Caption Pacing (Reels)
+                  <select id="captionChunkMode">
+                    <option value="standard" selected>Standard (4–7 words)</option>
+                    <option value="short">Punchy Short (2–4 words)</option>
+                  </select>
+                </label>
+                <label>
+                  1-Click Caption Presets
+                  <div class="presets-row" id="captionPresetsRow" style="margin:4px 0 0">
+                    <button type="button" class="preset-chip" data-cap-preset="hormozi">🔥 Hormozi Pop</button>
+                    <button type="button" class="preset-chip" data-cap-preset="neonLime">⚡ Neon Lime</button>
+                    <button type="button" class="preset-chip" data-cap-preset="cleanPill">⬜ Clean Pill</button>
+                    <button type="button" class="preset-chip" data-cap-preset="cinema">🎬 Minimal</button>
+                    <button type="button" class="preset-chip" data-cap-preset="hindiBold">🇮🇳 Hindi Bold</button>
+                  </div>
+                </label>
               </div>
             </section>
           </div>
@@ -3592,6 +3617,15 @@
               <span class="tag" id="studioClipBadge">AUTO</span>
             </header>
             <div class="studio">
+              <details style="margin-bottom:10px;background:rgba(200,255,99,0.05);border:1px solid rgba(200,255,99,0.22);border-radius:10px;padding:8px 10px">
+                <summary style="cursor:pointer;font-size:11.5px;font-weight:700;color:var(--lime)">📖 Kaise Use Karein? (4 Simple Steps)</summary>
+                <ol style="margin:8px 0 2px;padding-left:16px;font-size:10.5px;line-height:1.65;color:var(--text-sub)">
+                  <li><strong style="color:var(--text)">Source:</strong> Video upload karo ya YouTube link paste karke Import dabao.</li>
+                  <li><strong style="color:var(--text)">Captions:</strong> Subtitle na ho to <em>🎙️ Auto-Transcribe</em> ya <em>📄 Import .SRT</em> dabao, phir 1-click preset (<em>Hormozi Pop / Hindi Bold</em>) chuno.</li>
+                  <li><strong style="color:var(--text)">Shield &amp; Audio:</strong> <em>Medium</em> preset recommended hai (Micro-crop + 1.02x + Audio Clean + Auto-Ducking).</li>
+                  <li><strong style="color:var(--text)">Export / Publish:</strong> Clips banne ke baad preview dekho, Download karo, ya FB/IG par direct / scheduled post karo.</li>
+                </ol>
+              </details>
               <div class="modes">
                 <button class="mode-tab on" data-mode="highlights">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m12 3-1.5 4.5a5 5 0 0 1-3 3L3 12l4.5 1.5a5 5 0 0 1 3 3L12 21l1.5-4.5a5 5 0 0 1 3-3L21 12l-4.5-1.5a5 5 0 0 1-3-3L12 3Z"/></svg>
@@ -3629,7 +3663,16 @@
                     <option value="hi">Hindi</option>
                   </select>
                 </label>
-                <small class="hint">Local transcript analysis finds high-retention hooks and punchlines.</small>
+                <label class="setting">
+                  <span>Topic keywords (optional)</span>
+                  <input type="text" id="topicKeywordsInput" placeholder="e.g. money, mindset, cricket, joke" style="width:100%;font-size:12px;padding:6px 9px;background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:6px;color:#fff">
+                </label>
+                <div style="display:flex;align-items:center;gap:6px;margin-top:6px">
+                  <input type="file" id="uploadSubInput" accept=".srt,.vtt,text/plain" hidden>
+                  <button type="button" id="uploadSubBtn" class="preset-chip" style="flex:1;justify-content:center;padding:6px">📄 Import .SRT / .VTT</button>
+                  <button type="button" id="autoTranscribeBtn" class="preset-chip" style="flex:1;justify-content:center;padding:6px" title="Generate Hindi/English captions automatically with local Whisper">🎙️ Auto-Transcribe</button>
+                </div>
+                <small class="hint" id="customSubHint">Local transcript analysis finds high-retention hooks and punchlines.</small>
               </div>
 
               <div id="fullSettings" hidden>
@@ -3681,6 +3724,7 @@
                       🔍 Full Crop
                     </button>
                   </div>
+                  <small style="display:block;margin-top:4px;font-size:10px;color:var(--muted)">Fit with Bars = kuch cut nahi hoga · Blur Canvas = blur background · Full Crop = zoom-in full screen</small>
                 </label>
 
                 <!-- Zoom slider (only active when crop-fill is selected) -->
@@ -3719,6 +3763,13 @@
                       <button type="button" class="swatch" data-color="#00FF88" style="width:20px;height:20px;border-radius:50%;background:#00FF88;border:2px solid transparent" title="Neon Lime"></button>
                       <button type="button" class="swatch" data-color="#FF334B" style="width:20px;height:20px;border-radius:50%;background:#FF334B;border:2px solid transparent" title="Red"></button>
                     </div>
+                  </label>
+                  <label class="setting">
+                    <span style="font-size:11px;color:var(--text-sub)">Hook Timing</span>
+                    <select id="topHookTiming" style="font-size:11px;padding:6px;background:rgba(0,0,0,0.3);border:1px solid var(--border);border-radius:6px;color:#fff;width:100%">
+                      <option value="always" selected>Always Visible</option>
+                      <option value="first3">First 3 Seconds (Fade)</option>
+                    </select>
                   </label>
                 </div>
 
@@ -3879,7 +3930,15 @@
                   </label>
                 </div>
                 
-                <p class="shield-desc">Applies subtle editorial framing, color grading, pacing, and ambient music layers for original &amp; transformative clips.</p>
+                <p class="shield-desc">Applies subtle editorial framing, color grading, audio cleanup, pacing, and ambient music layers for original &amp; transformative clips.</p>
+
+                <!-- 1-Click Shield Level Presets -->
+                <div class="presets-row" id="shieldPresetsRow" style="margin:6px 0 8px">
+                  <button type="button" class="preset-chip" data-shield-level="safe">🟢 Safe (Subtle)</button>
+                  <button type="button" class="preset-chip on" data-shield-level="medium">🟡 Medium (Balanced)</button>
+                  <button type="button" class="preset-chip" data-shield-level="heavy">🔴 Heavy (Max Transform)</button>
+                </div>
+                <small class="shield-hint" id="shieldSummaryText" style="display:block;margin-bottom:8px;color:var(--lime)">Active: Micro-crop + 1.02x + Progress bar + Audio clean + Metadata strip</small>
 
                 <!-- Shield options collapsible drawer -->
                 <div class="shield-body" id="shieldBody">
@@ -3910,6 +3969,43 @@
                     <span class="shield-opt-sub">Adds a clean bottom playback progress bar across the clip duration.</span>
                   </label>
 
+                  <!-- Option 3b: Subtle Mirror Flip -->
+                  <label class="shield-opt-label">
+                    <div class="shield-opt-head">
+                      <input type="checkbox" id="shieldFlipToggle">
+                      <span class="shield-opt-title">Horizontal Flip / Mirror (Optional)</span>
+                    </div>
+                    <span class="shield-opt-sub">Flips source frame before overlays so captions &amp; watermark stay readable. Avoid if source has logos/text.</span>
+                  </label>
+
+                  <!-- Option 3c: Audio Cleanup + Subtle Pitch Shift -->
+                  <label class="shield-opt-label">
+                    <div class="shield-opt-head">
+                      <input type="checkbox" id="shieldAudioToggle" checked>
+                      <span class="shield-opt-title">Voice Clean, Loudness Norm &amp; Pitch (+1.5%)</span>
+                    </div>
+                    <span class="shield-opt-sub">High-pass filter, -16 LUFS broadcast loudness, and subtle synced pitch adjustment.</span>
+                  </label>
+
+                  <!-- Option 3d: Strip Source Metadata -->
+                  <label class="shield-opt-label">
+                    <div class="shield-opt-head">
+                      <input type="checkbox" id="shieldMetaToggle" checked>
+                      <span class="shield-opt-title">Clean Source Metadata</span>
+                    </div>
+                    <span class="shield-opt-sub">Removes old file tags and chapters for a fresh clean export.</span>
+                  </label>
+
+                  <!-- Option 3e: Export Speed / Quality -->
+                  <div class="shield-bgm-box" style="margin-top:6px">
+                    <div class="shield-bgm-title"><span>⚡ Render Speed &amp; Quality</span></div>
+                    <select id="exportQualitySelect" class="shield-select">
+                      <option value="fast">Fast Draft (2x faster · CRF 22)</option>
+                      <option value="balanced" selected>Balanced HD (Recommended · CRF 18)</option>
+                      <option value="high">High Quality (Cinema crisp · CRF 16)</option>
+                    </select>
+                  </div>
+
                   <!-- Option 4: Background Music Masking -->
                   <div class="shield-bgm-box">
                     <div class="shield-bgm-title">
@@ -3930,6 +4026,10 @@
                         <strong id="shieldBgmVolVal">12%</strong>
                       </div>
                       <input type="range" id="shieldBgmVolRange" min="4" max="30" value="12" step="1">
+                      <label style="display:flex;align-items:center;gap:6px;margin-top:6px;font-size:10.5px;color:var(--text-sub);cursor:pointer">
+                        <input type="checkbox" id="shieldDuckToggle" checked>
+                        <span>Smart Auto-Ducking (BGM dips when speaker talks)</span>
+                      </label>
                       <small class="shield-hint">Soft ambient bed under speech with auto fade-in/out.</small>
                     </div>
                   </div>
@@ -3948,6 +4048,12 @@
                     <p class="rights-disclaimer" id="rightsDisclaimerText">
                       Note: Editorial filters do not make third-party copyrighted footage immune to claims or platform takedowns. Add original commentary, hooks, and captions when repurposing external media.
                     </p>
+                  </div>
+
+                  <!-- Save Default Studio Settings -->
+                  <div style="display:flex;gap:6px;margin-top:8px">
+                    <button type="button" id="saveDefaultsBtn" class="preset-chip" style="flex:1;justify-content:center;padding:6px">💾 Save My Default Setup</button>
+                    <button type="button" id="resetDefaultsBtn" class="preset-chip" style="padding:6px 10px" title="Reset saved defaults">↺</button>
                   </div>
                 </div>
               </div>
@@ -4013,6 +4119,20 @@
                 <a class="btn primary full" id="manualDownloadBtn" hidden download style="margin-top:8px">Download MP4 ↓</a>
                 <p id="manualNote" style="font-size:10px;color:var(--muted);margin-top:6px"></p>
                 <div id="manualSrtLinkContainer" style="margin-top:6px"></div>
+              </div>
+            </details>
+
+            <!-- Scheduled Publish Queue -->
+            <details id="scheduleQueueDetails" style="margin-top:8px">
+              <summary>📅 Scheduled FB/IG Publish Queue</summary>
+              <div style="padding-top:8px">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+                  <small style="color:var(--muted);font-size:10px">Posts automatically run when time arrives (server ON hona chahiye).</small>
+                  <button type="button" id="refreshScheduleBtn" class="preset-chip" style="padding:3px 7px;font-size:10px">↻ Refresh</button>
+                </div>
+                <div id="scheduleQueueList" style="display:flex;flex-direction:column;gap:6px;font-size:10.5px;color:var(--text-sub)">
+                  <span>No scheduled posts yet.</span>
+                </div>
               </div>
             </details>
           </section>
@@ -5738,7 +5858,9 @@
     padding: 10,
     borderRadius: 10,
     safeArea: true,
-    karaoke: false
+    karaoke: false,
+    animMode: 'none',
+    chunkMode: 'standard'
   };
 
   function clampVal(v, min, max, fallback) {
@@ -5768,6 +5890,8 @@
     const customPosition = Boolean(s.customPosition);
     const defY = pos === 'Top' ? 18 : pos === 'Middle' ? 50 : 82;
     const isBox = bg === 'Pill' || bg === 'Box';
+    const animMode = s.animMode === 'word-pop' ? 'word-pop' : (s.animMode === 'karaoke' || Boolean(s.karaoke)) ? 'karaoke' : 'none';
+    const chunkMode = s.chunkMode === 'short' ? 'short' : 'standard';
     return {
       font: s.font || 'Nirmala UI',
       sizePreset,
@@ -5790,7 +5914,9 @@
       padding: Math.round(clampVal(s.padding, 0, 32, 10)),
       borderRadius: Math.round(clampVal(s.borderRadius, 0, 24, bg === 'Pill' ? 10 : bg === 'Box' ? 4 : 0)),
       safeArea,
-      karaoke: Boolean(s.karaoke)
+      karaoke: animMode === 'karaoke',
+      animMode,
+      chunkMode
     };
   }
 
@@ -6065,6 +6191,8 @@
     if ($('#capRadiusRange')) $('#capRadiusRange').value = s.borderRadius;
     if ($('#capRadiusVal')) $('#capRadiusVal').textContent = `${s.borderRadius} px`;
     if ($('#karaokeToggle')) $('#karaokeToggle').checked = s.karaoke;
+    if ($('#captionAnimMode')) $('#captionAnimMode').value = s.animMode || 'none';
+    if ($('#captionChunkMode')) $('#captionChunkMode').value = s.chunkMode || 'standard';
 
     updateStageCaptionPreview();
     if (typeof window._updateFramingPreview === 'function') window._updateFramingPreview();
@@ -6260,6 +6388,8 @@
     const activeAlign = $('#alignStyle .segmented-btn.active, #alignStyle .segmented-btn.on')?.dataset.align || 'center';
     const sizePreset = $('#sizeSelect')?.value || 'medium';
     const size = Math.round(clampVal($('#capSizeRange')?.value, 24, 140, 72));
+    const animMode = $('#captionAnimMode')?.value || ($('#karaokeToggle')?.checked ? 'karaoke' : 'none');
+    const chunkMode = $('#captionChunkMode')?.value || 'standard';
     return normalizeClientCaptionStyle({
       font: $('#fontSelect')?.value || 'Nirmala UI',
       sizePreset,
@@ -6282,7 +6412,9 @@
       padding: $('#capPaddingRange')?.value ?? 10,
       borderRadius: $('#capRadiusRange')?.value ?? 10,
       safeArea: $('#capSafeAreaToggle')?.checked ?? true,
-      karaoke: $('#karaokeToggle')?.checked ?? false
+      karaoke: animMode === 'karaoke' || ($('#karaokeToggle')?.checked ?? false),
+      animMode,
+      chunkMode
     });
   }
 
@@ -6381,6 +6513,12 @@
               ${isAi ? '<span class="ai-badge">✦ AI Highlight</span>' : ''}
               <h3 class="clip-title" title="${escHtml(clip.partBadge || clip.title || `Clip ${i+1}`)}">${escHtml(clip.partBadge || clip.title || `Clip ${i+1}`)}</h3>
               ${clip.selectionReason ? `<span class="clip-reason-pill">💡 ${escHtml(clip.selectionReason)}</span>` : ''}
+              ${clip.scoreBreakdown ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:4px;font-size:9px;color:var(--text-sub)">
+                <span style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.05)">Hook ${clip.scoreBreakdown.hook}%</span>
+                <span style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.05)">Insight ${clip.scoreBreakdown.insight}%</span>
+                <span style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.05)">Emotion ${clip.scoreBreakdown.emotion}%</span>
+                <span style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.05)">Story ${clip.scoreBreakdown.story}%</span>
+              </div>` : ''}
               ${clip.headerHook ? `<span class="clip-hook-pill" style="font-size:10px;font-weight:700;color:var(--lime);background:rgba(200,255,99,0.08);padding:2px 7px;border-radius:4px;border:1px solid rgba(200,255,99,0.25);display:inline-block;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px" title="${escHtml(clip.headerHook)}">📌 "${escHtml(clip.headerHook)}"</span>` : ''}
             </div>
             <span class="clip-status queued" id="clip-status-${clip.jobId}">Queued</span>
@@ -6740,10 +6878,135 @@
       visualMod: $('#shieldVisualToggle')?.checked ?? true,
       speedShift: $('#shieldSpeedToggle')?.checked ?? true,
       progressBar: $('#shieldProgressToggle')?.checked ?? true,
+      mirrorFlip: $('#shieldFlipToggle')?.checked ?? false,
+      audioTransform: $('#shieldAudioToggle')?.checked ?? true,
+      bgmDucking: $('#shieldDuckToggle')?.checked ?? true,
+      metadataStrip: $('#shieldMetaToggle')?.checked ?? true,
       bgmTrack,
       bgmVolume,
       ownershipType
     };
+  }
+
+  function updateShieldSummaryText() {
+    const el = $('#shieldSummaryText');
+    if (!el) return;
+    if (!($('#shieldEnableToggle')?.checked ?? true)) {
+      el.textContent = 'Shield OFF — original audio/video will be exported.';
+      el.style.color = 'var(--muted)';
+      return;
+    }
+    const parts = [];
+    if ($('#shieldVisualToggle')?.checked) parts.push('Micro-crop');
+    if ($('#shieldFlipToggle')?.checked) parts.push('Flip');
+    if ($('#shieldSpeedToggle')?.checked) parts.push('1.02x');
+    if ($('#shieldAudioToggle')?.checked) parts.push('Audio Clean +1.5%');
+    if ($('#shieldProgressToggle')?.checked) parts.push('Progress bar');
+    if ($('#shieldMetaToggle')?.checked) parts.push('Meta strip');
+    if (($('#shieldBgmSelect')?.value || 'none') !== 'none' && $('#shieldDuckToggle')?.checked) parts.push('BGM Ducking');
+    el.textContent = parts.length ? `Active: ${parts.join(' + ')}` : 'Shield ON (no transforms selected)';
+    el.style.color = 'var(--lime)';
+  }
+
+  function applyShieldPreset(level) {
+    const map = {
+      safe: { visual: true, speed: false, bar: true, flip: false, audio: false, meta: true, duck: true },
+      medium: { visual: true, speed: true, bar: true, flip: false, audio: true, meta: true, duck: true },
+      heavy: { visual: true, speed: true, bar: true, flip: true, audio: true, meta: true, duck: true }
+    };
+    const cfg = map[level];
+    if (!cfg) return;
+    $$('#shieldPresetsRow .preset-chip').forEach(c => c.classList.toggle('on', c.dataset.shieldLevel === level));
+    if ($('#shieldEnableToggle')) $('#shieldEnableToggle').checked = true;
+    if ($('#shieldBody')) $('#shieldBody').style.display = 'flex';
+    if ($('#shieldVisualToggle')) $('#shieldVisualToggle').checked = cfg.visual;
+    if ($('#shieldSpeedToggle')) $('#shieldSpeedToggle').checked = cfg.speed;
+    if ($('#shieldProgressToggle')) $('#shieldProgressToggle').checked = cfg.bar;
+    if ($('#shieldFlipToggle')) $('#shieldFlipToggle').checked = cfg.flip;
+    if ($('#shieldAudioToggle')) $('#shieldAudioToggle').checked = cfg.audio;
+    if ($('#shieldMetaToggle')) $('#shieldMetaToggle').checked = cfg.meta;
+    if ($('#shieldDuckToggle')) $('#shieldDuckToggle').checked = cfg.duck;
+    updateShieldSummaryText();
+    toast(`Shield preset: ${level.toUpperCase()}`, 'success');
+  }
+
+  function applyCaptionPreset(presetId) {
+    const map = {
+      hormozi: { font: 'Impact', size: 'large', color: '#FFE500', bg: 'Outline', pos: 'Bottom', anim: 'word-pop', chunk: 'short', karaoke: false },
+      neonLime: { font: 'Montserrat', size: 'medium', color: '#C8FF63', bg: 'Pill', pos: 'Bottom', anim: 'karaoke', chunk: 'standard', karaoke: true },
+      cleanPill: { font: 'Nirmala UI', size: 'medium', color: '#FFFFFF', bg: 'Pill', pos: 'Bottom', anim: 'none', chunk: 'standard', karaoke: false },
+      cinema: { font: 'Inter', size: 'small', color: '#FFFFFF', bg: 'Shadow', pos: 'Bottom', anim: 'none', chunk: 'standard', karaoke: false },
+      hindiBold: { font: 'Nirmala UI', size: 'large', color: '#FFE500', bg: 'Outline', pos: 'Bottom', anim: 'word-pop', chunk: 'short', karaoke: false }
+    };
+    const cfg = map[presetId];
+    if (!cfg) return;
+    $$('#captionPresetsRow .preset-chip').forEach(c => c.classList.toggle('on', c.dataset.capPreset === presetId));
+    if ($('#fontSelect')) $('#fontSelect').value = cfg.font;
+    if ($('#sizeSelect')) {
+      $('#sizeSelect').value = cfg.size;
+      $('#sizeSelect').dispatchEvent(new Event('change'));
+    }
+    if ($('#capColorPicker')) $('#capColorPicker').value = cfg.color;
+    $$('.swatch').forEach(x => {
+      const m = (x.dataset.color || '').toLowerCase() === cfg.color.toLowerCase();
+      x.classList.toggle('active', m);
+      x.classList.toggle('on', m);
+    });
+    $(`#bgStyle .segmented-btn[data-val="${cfg.bg}"]`)?.click();
+    $(`#posStyle .segmented-btn[data-val="${cfg.pos}"]`)?.click();
+    if ($('#captionAnimMode')) $('#captionAnimMode').value = cfg.anim;
+    if ($('#captionChunkMode')) $('#captionChunkMode').value = cfg.chunk;
+    if ($('#karaokeToggle')) $('#karaokeToggle').checked = cfg.karaoke;
+    syncCaptionChange();
+    toast(`Caption preset applied`, 'success');
+  }
+
+  function saveUserDefaults() {
+    try {
+      const defaults = {
+        style: getStyleSettings(),
+        shield: getCopyrightShieldSettings(),
+        headerTiming: $('#topHookTiming')?.value || 'always',
+        framingMode: $('#framingSegments button.on')?.dataset.mode || 'fit-bars',
+        ratio: $('.ratio-btn.active, .ratio-btn.on')?.dataset.ratio || '9:16'
+      };
+      localStorage.setItem('clipmaster_defaults_v1', JSON.stringify(defaults));
+      toast('Saved your default setup!', 'success');
+    } catch {
+      toast('Could not save defaults', 'error');
+    }
+  }
+
+  function loadUserDefaults() {
+    try {
+      const raw = localStorage.getItem('clipmaster_defaults_v1');
+      if (!raw) return;
+      const d = JSON.parse(raw);
+      if (d.style) {
+        if ($('#fontSelect') && d.style.font) $('#fontSelect').value = d.style.font;
+        if ($('#captionAnimMode') && d.style.animMode) $('#captionAnimMode').value = d.style.animMode;
+        if ($('#captionChunkMode') && d.style.chunkMode) $('#captionChunkMode').value = d.style.chunkMode;
+        if ($('#karaokeToggle')) $('#karaokeToggle').checked = Boolean(d.style.karaoke);
+        if (d.style.background) $(`#bgStyle .segmented-btn[data-val="${d.style.background}"]`)?.click();
+        if (d.style.position) $(`#posStyle .segmented-btn[data-val="${d.style.position}"]`)?.click();
+      }
+      if (d.shield) {
+        if ($('#shieldEnableToggle')) $('#shieldEnableToggle').checked = Boolean(d.shield.enabled);
+        if ($('#shieldBody')) $('#shieldBody').style.display = d.shield.enabled ? 'flex' : 'none';
+        if ($('#shieldVisualToggle')) $('#shieldVisualToggle').checked = d.shield.visualMod !== false;
+        if ($('#shieldSpeedToggle')) $('#shieldSpeedToggle').checked = d.shield.speedShift !== false;
+        if ($('#shieldProgressToggle')) $('#shieldProgressToggle').checked = d.shield.progressBar !== false;
+        if ($('#shieldFlipToggle')) $('#shieldFlipToggle').checked = Boolean(d.shield.mirrorFlip);
+        if ($('#shieldAudioToggle')) $('#shieldAudioToggle').checked = Boolean(d.shield.audioTransform);
+        if ($('#shieldMetaToggle')) $('#shieldMetaToggle').checked = d.shield.metadataStrip !== false;
+        if ($('#shieldDuckToggle')) $('#shieldDuckToggle').checked = d.shield.bgmDucking !== false;
+        if ($('#shieldBgmSelect') && d.shield.bgmTrack) $('#shieldBgmSelect').value = d.shield.bgmTrack;
+      }
+      if ($('#topHookTiming') && d.headerTiming) $('#topHookTiming').value = d.headerTiming;
+      if (d.framingMode) $(`#framingSegments button[data-mode="${d.framingMode}"]`)?.click();
+      if (d.ratio) $(`.ratio-btn[data-ratio="${d.ratio}"]`)?.click();
+      updateShieldSummaryText();
+    } catch {}
   }
 
   function applyStudioPreset(preset) {
@@ -6814,13 +7077,188 @@
       }
     }
 
-    bgmSelect?.addEventListener('change', updateBgmVisibility);
+    bgmSelect?.addEventListener('change', () => { updateBgmVisibility(); updateShieldSummaryText(); });
 
     volRange?.addEventListener('input', () => {
       if (volVal) volVal.textContent = `${volRange.value}%`;
     });
 
+    $$('#shieldPresetsRow .preset-chip').forEach(chip => {
+      chip.addEventListener('click', () => applyShieldPreset(chip.dataset.shieldLevel));
+    });
+    $$('#captionPresetsRow .preset-chip').forEach(chip => {
+      chip.addEventListener('click', () => applyCaptionPreset(chip.dataset.capPreset));
+    });
+    ['#shieldEnableToggle', '#shieldVisualToggle', '#shieldSpeedToggle', '#shieldProgressToggle', '#shieldFlipToggle', '#shieldAudioToggle', '#shieldMetaToggle', '#shieldDuckToggle'].forEach(sel => {
+      $(sel)?.addEventListener('change', updateShieldSummaryText);
+    });
+    $('#karaokeToggle')?.addEventListener('change', () => {
+      if ($('#karaokeToggle').checked && $('#captionAnimMode')) $('#captionAnimMode').value = 'karaoke';
+      else if (!$('#karaokeToggle').checked && $('#captionAnimMode')?.value === 'karaoke') $('#captionAnimMode').value = 'none';
+    });
+    $('#captionAnimMode')?.addEventListener('change', () => {
+      if ($('#karaokeToggle')) $('#karaokeToggle').checked = $('#captionAnimMode').value === 'karaoke';
+      syncCaptionPreview();
+    });
+    ['#fontSelect', '#sizeSelect', '#captionChunkMode', '#topHookTiming'].forEach(sel => {
+      $(sel)?.addEventListener('change', syncCaptionPreview);
+    });
+    $$('#bgStyle .segmented-btn, #posStyle .segmented-btn, .swatch').forEach(el => {
+      el.addEventListener('click', () => setTimeout(syncCaptionPreview, 0));
+    });
+    $('#uploadSubBtn')?.addEventListener('click', () => {
+      if (!currentProject) return toast('Load a video first before uploading subtitles.', 'error');
+      $('#uploadSubInput')?.click();
+    });
+    $('#uploadSubInput')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file || !currentProject) return;
+      try {
+        const content = await file.text();
+        const lang = $('#captionLang')?.value || 'auto';
+        const r = await fetch(`/api/projects/${currentProject.id}/subtitles`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ content, language: lang })
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Subtitle import failed');
+        if ($('#customSubHint')) $('#customSubHint').textContent = `✓ Imported ${data.cuesCount} captions from ${file.name}`;
+        toast(`Imported ${data.cuesCount} captions!`, 'success');
+      } catch (err) {
+        toast(err.message, 'error');
+      } finally {
+        e.target.value = '';
+      }
+    });
+    $('#autoTranscribeBtn')?.addEventListener('click', async () => {
+      if (!currentProject) return toast('Load a video first before transcribing.', 'error');
+      const btn = $('#autoTranscribeBtn');
+      const hint = $('#customSubHint');
+      btn.disabled = true;
+      btn.textContent = '⏳ Starting…';
+      try {
+        const language = $('#captionLang')?.value || 'auto';
+        const r = await fetch(`/api/projects/${currentProject.id}/transcribe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ language, model: 'base' })
+        });
+        const data = await r.json();
+        if (!r.ok) throw new Error(data.error || 'Could not start Whisper transcription');
+        btn.textContent = '🎙️ Listening…';
+        if (hint) hint.textContent = `Transcribing audio with ${data.engine} (base model)…`;
+        const jobId = data.transcribeJobId;
+        const poll = async () => {
+          const sr = await fetch(`/api/transcribe/jobs/${jobId}`);
+          const sdata = await sr.json();
+          if (sdata.status === 'complete') {
+            if (hint) hint.textContent = `✓ Generated ${sdata.result.cuesCount} captions (${sdata.result.language.toUpperCase()} via ${sdata.result.engine})`;
+            toast(`Generated ${sdata.result.cuesCount} captions!`, 'success');
+            btn.disabled = false;
+            btn.textContent = '🎙️ Auto-Transcribe';
+            return;
+          }
+          if (sdata.status === 'failed') {
+            throw new Error(sdata.error || 'Transcription failed');
+          }
+          setTimeout(() => { poll().catch(err => {
+            if (hint) hint.textContent = err.message;
+            toast(err.message, 'error');
+            btn.disabled = false;
+            btn.textContent = '🎙️ Auto-Transcribe';
+          }); }, 2500);
+        };
+        setTimeout(() => { poll().catch(err => {
+          if (hint) hint.textContent = err.message;
+          toast(err.message, 'error');
+          btn.disabled = false;
+          btn.textContent = '🎙️ Auto-Transcribe';
+        }); }, 2000);
+      } catch (err) {
+        if (hint) hint.textContent = err.message;
+        toast(err.message, 'error');
+        btn.disabled = false;
+        btn.textContent = '🎙️ Auto-Transcribe';
+      }
+    });
+    $('#saveDefaultsBtn')?.addEventListener('click', saveUserDefaults);
+    $('#resetDefaultsBtn')?.addEventListener('click', () => {
+      try { localStorage.removeItem('clipmaster_defaults_v1'); } catch {}
+      applyShieldPreset('medium');
+      applyCaptionPreset('cleanPill');
+      syncCaptionPreview();
+      toast('Defaults reset', 'info');
+    });
+
+    $('#refreshScheduleBtn')?.addEventListener('click', loadScheduleQueue);
+    $('#scheduleQueueDetails')?.addEventListener('toggle', () => {
+      if ($('#scheduleQueueDetails')?.open) loadScheduleQueue();
+    });
+
     updateBgmVisibility();
+    loadUserDefaults();
+    updateShieldSummaryText();
+    syncCaptionPreview();
+  }
+
+  async function loadScheduleQueue() {
+    const list = $('#scheduleQueueList');
+    if (!list) return;
+    try {
+      const r = await fetch('/api/schedule');
+      if (!r.ok) return;
+      const data = await r.json();
+      const items = data.items || [];
+      if (!items.length) {
+        list.innerHTML = '<span style="color:var(--muted)">No scheduled posts yet.</span>';
+        return;
+      }
+      list.replaceChildren();
+      items.forEach(item => {
+        const row = document.createElement('div');
+        row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 8px;border-radius:6px;background:rgba(255,255,255,0.03);border:1px solid var(--border)';
+        const when = new Date(item.runAt).toLocaleString();
+        row.innerHTML = `<div style="min-width:0;flex:1"><strong style="display:block;color:var(--text);font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${escHtml(item.title)}</strong><span style="font-size:9.5px;color:var(--muted)">${escHtml(when)} · ${escHtml(item.status)}</span></div>`;
+        if (item.status === 'scheduled') {
+          const del = document.createElement('button');
+          del.type = 'button';
+          del.className = 'preset-chip';
+          del.style.cssText = 'padding:2px 6px;font-size:9.5px;color:var(--red)';
+          del.textContent = 'Cancel';
+          del.addEventListener('click', async () => {
+            await fetch(`/api/schedule/${item.id}`, { method: 'DELETE' });
+            loadScheduleQueue();
+          });
+          row.appendChild(del);
+        }
+        list.appendChild(row);
+      });
+    } catch {}
+  }
+
+  function syncCaptionPreview() {
+    syncCaptionChange({ save: false });
+    const subText = $('#wmPreviewSubText');
+    const hookWrap = $('#wmPreviewHook');
+    const style = getStyleSettings();
+    if (subText) {
+      const isWordPop = style.animMode === 'word-pop';
+      if (style.chunkMode === 'short' || isWordPop) {
+        if (isWordPop) {
+          subText.innerHTML = 'WAIT <span style="color:' + escHtml(style.color === '#FFFFFF' ? '#FFE500' : style.color) + ';font-size:1.12em">FOR</span> THIS';
+        } else {
+          subText.textContent = 'SHORT PUNCHY REEL';
+        }
+      } else {
+        subText.textContent = 'Subtitle line preview';
+      }
+    }
+    if (hookWrap) {
+      const timing = $('#topHookTiming')?.value || 'always';
+      hookWrap.title = timing === 'first3' ? 'Fades out after first 3 seconds' : 'Visible for entire clip';
+      hookWrap.style.opacity = timing === 'first3' ? '0.88' : '1';
+    }
   }
 
   /* ── Video Framing & Viral Templates Controller ──────────── */
@@ -7324,9 +7762,11 @@
     const zoom = (Number($('#zoomRange')?.value) || 100) / 100;
     const headerHook = ($('#topHookInput')?.value || '').trim();
     const headerStyle = $('#topHookStyle')?.value || 'card';
+    const headerTiming = $('#topHookTiming')?.value || 'always';
     const headerColor = $('#hookColorSwatches button.on')?.dataset.color || '#FFE500';
     const bottomText = ($('#bottomContentInput')?.value || '').trim();
     const partPattern = ($('#partPatternInput')?.value || 'Part-{n}').trim();
+    const topicKeywords = ($('#topicKeywordsInput')?.value || '').trim();
 
     btn.disabled = true;
     btn.textContent = mode === 'full' ? 'Splitting video…' : 'Analyzing video…';
@@ -7342,7 +7782,8 @@
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
           mode, clipCount, segmentSeconds, targetDuration, language, ratio, resolution,
-          framingMode, zoom, headerHook, headerStyle, headerColor, bottomText, partPattern,
+          quality: $('#exportQualitySelect')?.value || 'balanced',
+          framingMode, zoom, headerHook, headerStyle, headerTiming, headerColor, bottomText, partPattern, topicKeywords,
           captionMode: $('#captionMode')?.value || 'Burned in',
           style: getStyleSettings(),
           watermark: getWatermarkSettings(),
@@ -7465,14 +7906,17 @@
     const zoom = (Number($('#zoomRange')?.value) || 100) / 100;
     const headerHook = ($('#topHookInput')?.value || '').trim();
     const headerStyle = $('#topHookStyle')?.value || 'card';
+    const headerTiming = $('#topHookTiming')?.value || 'always';
     const headerColor = $('#hookColorSwatches button.on')?.dataset.color || '#FFE500';
     const bottomText = ($('#bottomContentInput')?.value || '').trim();
 
     const payload = {
       start, end, captions, ratio, resolution, captionMode, style,
+      quality: $('#exportQualitySelect')?.value || 'balanced',
       framingMode, zoom,
       headerHook: headerHook || null,
       headerStyle,
+      headerTiming,
       headerColor,
       bottomText: bottomText || null,
       projectName: $('#projectName').value,

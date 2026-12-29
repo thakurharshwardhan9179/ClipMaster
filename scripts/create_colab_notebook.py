@@ -69,8 +69,8 @@ subprocess.run("curl -fsSL https://nodejs.org/dist/v22.15.1/node-v22.15.1-linux-
 subprocess.run("apt-get update -qq && apt-get install -y -qq ffmpeg fonts-indic fonts-noto-core fonts-freefont-ttf fonts-dejavu-core fonts-liberation fontconfig > /dev/null 2>&1", shell=True, check=True)
 subprocess.run("fc-cache -f > /dev/null 2>&1", shell=True)
 
-print("⏳ [2/5] Installing Latest yt-dlp (with YouTube JS Solver)...")
-subprocess.run('pip install -q --upgrade "yt-dlp[default]"', shell=True, check=True)
+print("⏳ [2/5] Installing Latest yt-dlp (with YouTube JS Solver) & Faster-Whisper...")
+subprocess.run('pip install -q --upgrade "yt-dlp[default]" faster-whisper', shell=True, check=True)
 
 print("⏳ [3/5] Setting up Cloudflare Secure Tunnel...")
 subprocess.run("curl -fsSL https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 -o /usr/local/bin/cloudflared && chmod +x /usr/local/bin/cloudflared", shell=True, check=True)

@@ -313,6 +313,103 @@ describe('lib/ffmpeg', () => {
     assert.ok(padIdx >= 0 && assIdx > padIdx);
   });
 
+  it('supports mirrorFlip, metadataStrip, audioTransform, and BGM sidechain ducking in buildRenderArgs', () => {
+    const tmpBgm = path.join(os.tmpdir(), `cm-bgm-duck-${Date.now()}.mp3`);
+    fs.writeFileSync(tmpBgm, 'fake');
+    try {
+      const res = ffmpegLib.buildRenderArgs({
+        inputPath: 'in.mp4',
+        outputPath: 'out.mp4',
+        start: 0,
+        rawDuration: 10,
+        width: 1080,
+        height: 1920,
+        framingMode: 'fit-bars',
+        zoom: 1,
+        assEscaped: 'C\\:/tmp/test.ass',
+        shield: {
+          enabled: true,
+          visualMod: true,
+          mirrorFlip: true,
+          speedShift: true,
+          audioTransform: true,
+          bgmDucking: true,
+          metadataStrip: true,
+          progressBar: false,
+          bgmVolume: 0.12
+        },
+        hasAudio: true,
+        bgmPath: tmpBgm
+      });
+      const fcIdx = res.args.indexOf('-filter_complex');
+      assert.ok(fcIdx >= 0);
+      const fc = res.args[fcIdx + 1];
+      assert.ok(fc.includes('hflip'));
+      assert.ok(fc.includes('highpass=f=80'));
+      assert.ok(fc.includes('loudnorm='));
+      assert.ok(fc.includes('asetrate=44100*1.015'));
+      assert.ok(fc.includes('sidechaincompress='));
+      assert.ok(res.args.includes('-map_metadata'));
+      assert.ok(res.args.includes('-1'));
+      assert.ok(fc.indexOf('hflip') < fc.indexOf("ass='C\\:/tmp/test.ass'"));
+    } finally {
+      fs.rmSync(tmpBgm, { force: true });
+    }
+  });
+
+  it('supports word-pop ASS events, short chunking, and first3 header hook fade', () => {
+    const cues = [{ start: 0, end: 4, text: 'This is a super punchy viral reel caption line' }];
+    const shortChunks = captions.groupCaptions(cues, 0, 4, { chunkMode: 'short' });
+    assert.ok(shortChunks.length >= 2);
+    assert.ok(shortChunks.every(c => c.text.split(/\s+/).length <= 4));
+
+    const ass = captions.toAss(
+      shortChunks,
+      0,
+      4,
+      { animMode: 'word-pop', color: '#FFE500', font: 'Impact', background: 'Outline' },
+      1080,
+      1920,
+      null,
+      { headerHook: 'Watch this!', headerTiming: 'first3', framingMode: 'fit-bars' }
+    );
+    assert.ok(ass.includes('\\fscx108\\fscy108'));
+    assert.ok(ass.includes('\\fad(250,350)'));
+    assert.ok(ass.includes('0:00:03.20,HeaderHook'));
+  });
+
+  it('includes scoreBreakdown and boosts topicKeywords in findHighlights', () => {
+    const cues = [
+      { start: 10, end: 18, text: 'Today we talk about normal everyday weather and clouds outside.' },
+      { start: 19, end: 27, text: 'It was quite sunny yesterday morning around the park.' },
+      { start: 28, end: 36, text: 'People enjoyed walking slowly in the afternoon breeze.' },
+      { start: 40, end: 48, text: 'Why do most people make the biggest money mistake with cricket?' },
+      { start: 49, end: 57, text: 'The real secret strategy for earning more money is simple!' },
+      { start: 58, end: 66, text: 'Always remember this important lesson before spending again.' }
+    ];
+    const results = highlights.findHighlights(cues, 80, 2, 25, 'money, cricket');
+    assert.ok(results.length >= 1);
+    assert.ok(results[0].scoreBreakdown);
+    assert.equal(typeof results[0].scoreBreakdown.hook, 'number');
+    assert.ok(results.some(r => r.selectionReason.toLowerCase().includes('money')));
+  });
+
+  it('applies fast and high export quality presets in buildRenderArgs', () => {
+    const fast = ffmpegLib.buildRenderArgs({
+      inputPath: 'in.mp4', outputPath: 'out.mp4', start: 0, rawDuration: 5,
+      width: 1080, height: 1920, framingMode: 'fit-bars', zoom: 1, quality: 'fast'
+    });
+    assert.equal(fast.args[fast.args.indexOf('-preset') + 1], 'superfast');
+    assert.equal(fast.args[fast.args.indexOf('-crf') + 1], '22');
+
+    const high = ffmpegLib.buildRenderArgs({
+      inputPath: 'in.mp4', outputPath: 'out.mp4', start: 0, rawDuration: 5,
+      width: 1080, height: 1920, framingMode: 'fit-bars', zoom: 1, quality: 'high'
+    });
+    assert.equal(high.args[high.args.indexOf('-preset') + 1], 'medium');
+    assert.equal(high.args[high.args.indexOf('-crf') + 1], '16');
+  });
+
   it('auto-detects ffmpeg and ffprobe via checkMediaTools even when FFMPEG_PATH is unset', async () => {
     const prevFf = process.env.FFMPEG_PATH;
     const prevFp = process.env.FFPROBE_PATH;
@@ -342,5 +439,66 @@ describe('lib/qrcode', () => {
     assert.ok(svg.includes('<path d="M'));
     assert.ok(svg.endsWith('</svg>'));
     assert.throws(() => generateQrSvg('x'.repeat(200)));
+  });
+});
+
+describe('lib/scheduler & exact word timestamps', () => {
+  it('schedules, lists, dispatches due posts, and cancels posts persistently', async () => {
+    const { createScheduler } = require('../lib/scheduler');
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cm-sched-'));
+    const calls = [];
+    const mockMeta = {
+      async publishMultiFormat(payload) {
+        calls.push(payload);
+        return { ok: true };
+      }
+    };
+    const sched = createScheduler({ dataDir: tmpDir, meta: mockMeta, pollIntervalMs: 60000 });
+    try {
+      const dueItem = sched.schedulePost({
+        jobId: '11111111-1111-4111-8111-111111111111',
+        title: 'Due Clip',
+        caption: 'Test',
+        formats: { reel: true },
+        runAt: new Date(Date.now() - 1000).toISOString()
+      });
+      const futureItem = sched.schedulePost({
+        jobId: '22222222-2222-4222-8222-222222222222',
+        title: 'Future Clip',
+        caption: 'Later',
+        formats: { instagramReel: true },
+        runAt: new Date(Date.now() + 60 * 60 * 1000).toISOString()
+      });
+      assert.equal(sched.list().length, 2);
+
+      const processed = await sched.processDue();
+      assert.equal(processed, 1);
+      assert.equal(calls.length, 1);
+      assert.equal(calls[0].jobId, dueItem.jobId);
+
+      assert.equal(sched.cancel(futureItem.id), true);
+      assert.equal(sched.list().length, 1);
+      assert.equal(sched.list()[0].status, 'complete');
+    } finally {
+      sched.stop();
+      fs.rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('uses exact word timestamps in buildWordPopEvents when provided', () => {
+    const events = captions.buildWordPopEvents('Wait for it', 0, 2, {
+      highlightAssColor: '&H0000E5FF',
+      baseAssColor: '&H00FFFFFF',
+      exactWords: [
+        { start: 0.1, end: 0.45, word: 'Wait' },
+        { start: 0.5, end: 0.9, word: 'for' },
+        { start: 1.0, end: 1.8, word: 'it' }
+      ],
+      clipOffset: 0
+    });
+    assert.equal(events.length, 3);
+    assert.ok(events[0].includes('0:00:00.10,0:00:00.45'));
+    assert.ok(events[1].includes('0:00:00.50,0:00:00.90'));
+    assert.ok(events[2].includes('0:00:01.00,0:00:01.80'));
   });
 });

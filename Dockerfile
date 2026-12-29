@@ -19,16 +19,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Refresh font cache so FFmpeg libass detects all Unicode and Hindi fonts
 RUN fc-cache -f -v
 
-# Link python and install latest yt-dlp globally
+# Link python and install latest yt-dlp + faster-whisper (for Auto-Transcribe) globally
 RUN ln -sf /usr/bin/python3 /usr/bin/python \
-    && pip3 install --no-cache-dir --break-system-packages "yt-dlp[default]"
+    && pip3 install --no-cache-dir --break-system-packages "yt-dlp[default]" faster-whisper
 
 # Hugging Face Spaces standard non-root user (UID 1000)
 RUN useradd -m -u 1000 user
 WORKDIR /app
 
 # Create necessary directories
-RUN mkdir -p /app/data/uploads /app/data/exports/previews /app/assets/bgm /app/vendor /app/lib
+RUN mkdir -p /app/data/uploads /app/data/exports/previews /app/assets/bgm /app/vendor /app/lib /app/.cache/huggingface
 
 # Copy application files
 COPY --chown=user:user package.json ./
@@ -43,6 +43,8 @@ RUN chown -R user:user /app \
 USER user
 ENV PORT=7860
 ENV NODE_ENV=production
+ENV HF_HOME=/app/.cache/huggingface
+ENV CLIPMASTER_REQUIRE_LOCAL_AUTH=0
 EXPOSE 7860
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
