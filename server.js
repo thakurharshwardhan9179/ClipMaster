@@ -51,6 +51,8 @@ const {
 } = require('./lib/ffmpeg');
 const { createMetaService } = require('./lib/meta');
 const { generateQrSvg } = require('./lib/qrcode');
+const { detectWhisperEngine, loadWordTimestamps, transcribeVideoToVtt } = require('./lib/transcribe');
+const { createScheduler } = require('./lib/scheduler');
 
 function loadDotEnv(rootDir) {
   const envPath = path.join(rootDir || __dirname, '.env');
@@ -119,6 +121,7 @@ function createApp(config = {}) {
   const jobs = new Map();
   const ytDownloads = new Map();
   const publishJobs = new Map();
+  const transcribeJobs = new Map();
   const uploadSessions = new Map();
   const renderQueue = [];
   let activeRenders = 0;
@@ -126,6 +129,7 @@ function createApp(config = {}) {
   let mediaToolsStatus = { ffmpeg: true, ffprobe: true };
 
   const meta = createMetaService({ dataDir: DATA, exportsDir: EXPORTS, previewsDir: PREVIEWS });
+  const scheduler = createScheduler({ dataDir: DATA, meta });
 
   // ── DB helpers ─────────────────────────────────────────────
   function loadProjects() {
@@ -220,6 +224,12 @@ function createApp(config = {}) {
         publishJobs.delete(id);
       }
     }
+    for (const [id, tj] of transcribeJobs.entries()) {
+      if ((tj.status === 'complete' || tj.status === 'failed') &&
+          now - (tj.completedAt || tj.startedAt || now) > JOB_TTL_MS) {
+        transcribeJobs.delete(id);
+      }
+    }
     for (const [uid, sess] of uploadSessions.entries()) {
       if (now - sess.lastActivity > JOB_TTL_MS) {
         try { if (sess.tmpFile && fs.existsSync(sess.tmpFile)) fs.unlinkSync(sess.tmpFile); } catch {}
@@ -231,6 +241,18 @@ function createApp(config = {}) {
         for (const f of fs.readdirSync(UPLOADS)) {
           if (f.startsWith('tmp_') && f.endsWith('.part')) {
             const fp = path.join(UPLOADS, f);
+            const st = fs.statSync(fp);
+            if (now - st.mtimeMs > JOB_TTL_MS) {
+              fs.unlinkSync(fp);
+            }
+          }
+        }
+      }
+      // Clean orphaned temp .ass files left behind by interrupted renders
+      if (fs.existsSync(DATA)) {
+        for (const f of fs.readdirSync(DATA)) {
+          if (f.endsWith('.ass')) {
+            const fp = path.join(DATA, f);
             const st = fs.statSync(fp);
             if (now - st.mtimeMs > JOB_TTL_MS) {
               fs.unlinkSync(fp);
@@ -328,6 +350,90 @@ function createApp(config = {}) {
   }
 
   // ── YouTube Download ───────────────────────────────────────
+  let cachedPythonSpec = null;
+  function resolvePythonSpec() {
+    if (cachedPythonSpec) return cachedPythonSpec;
+    const { execFileSync } = require('node:child_process');
+    const tryCandidate = (bin, prefixArgs = []) => {
+      try {
+        if (!bin) return false;
+        const out = execFileSync(bin, [...prefixArgs, '-c', 'import sys; print(sys.executable)'], {
+          encoding: 'utf8',
+          windowsHide: true,
+          timeout: 4000,
+          stdio: ['ignore', 'pipe', 'pipe']
+        });
+        if (out && out.trim() && !/WindowsApps\\python/i.test(out)) {
+          return true;
+        }
+      } catch {}
+      return false;
+    };
+
+    const envPy = (process.env.PYTHON_PATH || '').trim().replace(/^"|"$/g, '');
+    if (envPy && fs.existsSync(envPy) && tryCandidate(envPy)) {
+      cachedPythonSpec = { bin: envPy, prefixArgs: [] };
+      return cachedPythonSpec;
+    }
+
+    const candidates = [
+      { bin: 'py', prefixArgs: ['-3'] },
+      { bin: 'python', prefixArgs: [] },
+      { bin: 'python3', prefixArgs: [] }
+    ];
+
+    if (process.platform === 'win32') {
+      const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+      const userProfile = process.env.USERPROFILE || os.homedir();
+      const searchDirs = [
+        path.join(localAppData, 'Programs', 'Python'),
+        path.join(localAppData, 'Microsoft', 'WinGet', 'Packages'),
+        'C:\\',
+        'C:\\Program Files',
+        'C:\\Program Files (x86)',
+        path.join(userProfile, 'miniconda3'),
+        path.join(userProfile, 'anaconda3')
+      ];
+      for (const base of searchDirs) {
+        try {
+          if (!fs.existsSync(base)) continue;
+          const direct = path.join(base, 'python.exe');
+          if (fs.existsSync(direct)) candidates.push({ bin: direct, prefixArgs: [] });
+          for (const entry of fs.readdirSync(base, { withFileTypes: true })) {
+            if (!entry.isDirectory()) continue;
+            if (!/python|conda/i.test(entry.name)) continue;
+            const nested = path.join(base, entry.name, 'python.exe');
+            if (fs.existsSync(nested)) candidates.push({ bin: nested, prefixArgs: [] });
+          }
+        } catch {}
+      }
+      // Also check Windows Registry PATH for freshly installed Python
+      for (const regKey of ['HKCU\\Environment', 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment']) {
+        try {
+          const out = execFileSync('reg', ['query', regKey, '/v', 'Path'], { encoding: 'utf8', windowsHide: true, timeout: 1500 });
+          const m = out.match(/Path\s+REG_(?:EXPAND_)?SZ\s+(.+)/i);
+          if (m && m[1]) {
+            const expanded = m[1].trim().replace(/%([^%]+)%/g, (_, v) => process.env[v] || `%${v}%`);
+            for (const dir of expanded.split(path.delimiter).map(s => s.trim()).filter(Boolean)) {
+              const p = path.join(dir, 'python.exe');
+              if (!/WindowsApps/i.test(p) && fs.existsSync(p)) {
+                candidates.push({ bin: p, prefixArgs: [] });
+              }
+            }
+          }
+        } catch {}
+      }
+    }
+
+    for (const c of candidates) {
+      if (tryCandidate(c.bin, c.prefixArgs)) {
+        cachedPythonSpec = c;
+        return cachedPythonSpec;
+      }
+    }
+    return null;
+  }
+
   async function importYoutube(input) {
     let parsed;
     try { parsed = new URL(input); } catch { throw new Error('Enter a valid URL.'); }
@@ -372,6 +478,11 @@ function createApp(config = {}) {
       parsed.href
     ];
 
+    const pySpec = resolvePythonSpec();
+    if (!pySpec) {
+      throw new Error('Python 3 not found. Install Python 3 (winget install Python.Python.3.12), turn off Windows App Execution Aliases for python.exe, or set PYTHON_PATH in .env, then restart ClipMaster.');
+    }
+
     let result;
     const pyEnv = {
       ...process.env,
@@ -380,7 +491,7 @@ function createApp(config = {}) {
     };
 
     try {
-      result = await execFileAsync('python', ['-m', 'yt_dlp', ...videoArgs], {
+      result = await execFileAsync(pySpec.bin, [...pySpec.prefixArgs, '-m', 'yt_dlp', ...videoArgs], {
         windowsHide: true,
         timeout: 25 * 60 * 1000,
         maxBuffer: 8 * 1024 * 1024,
@@ -407,7 +518,7 @@ function createApp(config = {}) {
             '--print', 'after_move:filepath',
             parsed.href
           ];
-          result = await execFileAsync('python', ['-m', 'yt_dlp', ...fallbackArgs], {
+          result = await execFileAsync(pySpec.bin, [...pySpec.prefixArgs, '-m', 'yt_dlp', ...fallbackArgs], {
             windowsHide: true,
             timeout: 25 * 60 * 1000,
             maxBuffer: 8 * 1024 * 1024,
@@ -436,7 +547,7 @@ function createApp(config = {}) {
         '-o', template,
         parsed.href
       ];
-      await execFileAsync('python', ['-m', 'yt_dlp', ...subArgs], {
+      await execFileAsync(pySpec.bin, [...pySpec.prefixArgs, '-m', 'yt_dlp', ...subArgs], {
         windowsHide: true,
         timeout: 2 * 60 * 1000,
         maxBuffer: 4 * 1024 * 1024,
@@ -561,8 +672,10 @@ function createApp(config = {}) {
       }
     }
 
+    const style = options.style || {};
+    const chunkMode = style.chunkMode === 'short' ? 'short' : 'standard';
     const captions = rawCaptions.length
-      ? groupCaptions(rawCaptions.filter(c => String(c.text || '').trim() && Number(c.end) > Number(c.start)), start, end)
+      ? groupCaptions(rawCaptions.filter(c => String(c.text || '').trim() && Number(c.end) > Number(c.start)), start, end, { chunkMode })
       : [];
 
     const captionMode = ['Burned in', 'Separate .srt', 'Both'].includes(options.captionMode) ? options.captionMode : 'Burned in';
@@ -577,6 +690,10 @@ function createApp(config = {}) {
       visualMod: shieldOpt.visualMod !== false,
       speedShift: shieldOpt.speedShift !== false,
       progressBar: shieldOpt.progressBar !== false,
+      mirrorFlip: Boolean(shieldOpt.mirrorFlip),
+      audioTransform: Boolean(shieldOpt.audioTransform),
+      bgmDucking: shieldOpt.bgmDucking !== false,
+      metadataStrip: shieldOpt.metadataStrip !== false,
       bgmTrack: String(shieldOpt.bgmTrack || 'none').toLowerCase().trim(),
       bgmVolume: Number.isFinite(Number(shieldOpt.bgmVolume)) ? Math.min(1, Math.max(0, Number(shieldOpt.bgmVolume))) : 0.12
     } : null;
@@ -599,12 +716,12 @@ function createApp(config = {}) {
 
     let assEscaped = null;
     if ((captions.length && captionMode !== 'Separate .srt') || hasWatermark || hasOverlay) {
-      const style = options.style || {};
       const overlay = {
         headerHook: options.headerHook,
         headerStyle: options.headerStyle || 'card',
         headerColor: options.headerColor || '#FFE500',
         headerSize: options.headerSize || 74,
+        headerTiming: options.headerTiming === 'first3' ? 'first3' : 'always',
         bottomText: options.bottomText,
         bottomColor: options.bottomColor || '#FFFFFF',
         bottomSize: options.bottomSize || 64,
@@ -612,7 +729,8 @@ function createApp(config = {}) {
         partColor: options.partColor || '#FFFFFF',
         partSize: options.partSize || 62,
         framingMode,
-        ratio
+        ratio,
+        exactWords: loadWordTimestamps(UPLOADS, project.id, start, end)
       };
       tempAssFile = safeResolveInside(DATA, `${id}.ass`);
       fs.writeFileSync(tempAssFile, '\ufeff' + toAss(
@@ -636,6 +754,7 @@ function createApp(config = {}) {
     }
 
     const inputPath = safeResolveInside(UPLOADS, project.filename);
+    const quality = ['fast', 'balanced', 'high'].includes(options.quality) ? options.quality : 'balanced';
     const { targetDuration, args } = buildRenderArgs({
       inputPath,
       outputPath: output,
@@ -648,7 +767,8 @@ function createApp(config = {}) {
       assEscaped,
       shield,
       hasAudio: project.hasAudio !== false,
-      bgmPath
+      bgmPath,
+      quality
     });
 
     const jobTitle = options.clipTitle || (options.partBadge || `Clip ${id.slice(0, 4)}`);
@@ -672,6 +792,7 @@ function createApp(config = {}) {
       headerHook: options.headerHook || null,
       headerStyle: options.headerStyle || 'card',
       headerColor: options.headerColor || '#FFE500',
+      headerTiming: options.headerTiming === 'first3' ? 'first3' : 'always',
       bottomText: options.bottomText || null,
       partBadge: options.partBadge || null,
       captions,
@@ -895,6 +1016,21 @@ function createApp(config = {}) {
         { id: 'motivational', label: 'Motivational Ambient', desc: 'Warm uplifting atmospheric pad' },
         { id: 'upbeat', label: 'Upbeat Rhythm', desc: 'Energetic acoustic groove' }
       ]);
+    }
+
+    // ── Whisper Auto-Transcription Status & Jobs ─────────────
+    if (req.method === 'GET' && url.pathname === '/api/transcribe/status') {
+      const pySpec = resolvePythonSpec();
+      const status = await detectWhisperEngine(pySpec);
+      return json(res, 200, status);
+    }
+
+    if (req.method === 'GET' && parts[0] === 'api' && parts[1] === 'transcribe' && parts[2] === 'jobs' && parts[3]) {
+      const tjId = parts[3];
+      if (!isUuid(tjId)) return json(res, 400, { error: 'Invalid transcribeJobId.' });
+      const tj = transcribeJobs.get(tjId);
+      if (!tj) return json(res, 404, { error: 'Transcribe job not found or expired.' });
+      return json(res, 200, tj);
     }
 
     // ── Projects list ────────────────────────────────────────
@@ -1254,6 +1390,27 @@ function createApp(config = {}) {
       return fs.createReadStream(filepath).pipe(res);
     }
 
+    // ── Publish Schedule Queue ───────────────────────────────
+    if (req.method === 'GET' && url.pathname === '/api/schedule') {
+      return json(res, 200, { items: scheduler.list() });
+    }
+
+    if (req.method === 'POST' && url.pathname === '/api/schedule') {
+      let body;
+      try { body = await parseBody(req); } catch (e) { return json(res, 400, { error: e.message }); }
+      try {
+        const item = scheduler.schedulePost(body);
+        return json(res, 201, { ok: true, item });
+      } catch (e) {
+        return json(res, 422, { error: e.message });
+      }
+    }
+
+    if (req.method === 'DELETE' && parts[0] === 'api' && parts[1] === 'schedule' && parts[2]) {
+      const ok = scheduler.cancel(parts[2]);
+      return json(res, ok ? 200 : 404, { ok });
+    }
+
     // ── Legacy Direct Publish Endpoints ──────────────────────
     if (req.method === 'POST' && url.pathname === '/api/publish/facebook') {
       const rl = publishLimiter.check(clientIp);
@@ -1469,6 +1626,93 @@ function createApp(config = {}) {
         return streamFile(req, res, videoFile, contentType(project.filename));
       }
 
+      // ── Manual .srt / .vtt Subtitle Upload ────────────────────
+      if (req.method === 'POST' && parts[3] === 'subtitles') {
+        let body;
+        try { body = await parseBody(req, 5 * 1024 * 1024); } catch (e) { return json(res, 400, { error: e.message }); }
+        const rawContent = String(body.content || '').replace(/^\uFEFF/, '').trim();
+        if (!rawContent) return json(res, 400, { error: 'Subtitle file content is empty.' });
+        const lang = ['hi', 'en'].includes(body.language) ? body.language : 'custom';
+        const isVtt = /^WEBVTT\b/i.test(rawContent);
+        // Convert SRT timestamps (00:00:01,500) to WebVTT format (00:00:01.500)
+        const vttText = isVtt
+          ? rawContent
+          : 'WEBVTT\n\n' + rawContent.replace(/(\d{1,2}:\d{2}:\d{2}),(\d{3})/g, '$1.$2');
+        const langTag = lang === 'hi' ? 'hi-custom' : lang === 'en' ? 'en-custom' : 'en-orig';
+        const subFile = safeResolveInside(UPLOADS, `${project.id}.${langTag}.vtt`);
+        fs.writeFileSync(subFile, vttText, 'utf8');
+        const cues = parseVtt(subFile);
+        if (!cues.length) {
+          try { fs.unlinkSync(subFile); } catch {}
+          return json(res, 422, { error: 'Could not find valid subtitle timestamps. Upload a standard .srt or .vtt file.' });
+        }
+        await withProject(project.id, { hasCustomSubtitles: true, captionLanguage: lang === 'custom' ? 'auto' : lang });
+        return json(res, 200, { ok: true, cuesCount: cues.length, language: langTag });
+      }
+
+      // ── Auto-Transcribe with Local Whisper ────────────────────
+      if (req.method === 'POST' && parts[3] === 'transcribe') {
+        let body = {};
+        try { body = await parseBody(req); } catch (e) { return json(res, 400, { error: e.message }); }
+        if (project.hasAudio === false) {
+          return json(res, 422, { error: 'This video has no audio track to transcribe.' });
+        }
+        const pySpec = resolvePythonSpec();
+        const engineStatus = await detectWhisperEngine(pySpec);
+        if (!engineStatus.available) {
+          return json(res, 422, {
+            error: `Whisper not installed yet. ${engineStatus.installHint}`,
+            installHint: engineStatus.installHint
+          });
+        }
+        const videoFile = safeResolveInside(UPLOADS, project.filename);
+        const transcribeJobId = crypto.randomUUID();
+        const tj = {
+          id: transcribeJobId,
+          projectId: project.id,
+          status: 'transcribing',
+          engine: engineStatus.engine,
+          result: null,
+          error: null,
+          startedAt: Date.now(),
+          completedAt: null
+        };
+        transcribeJobs.set(transcribeJobId, tj);
+
+        (async () => {
+          try {
+            const result = await transcribeVideoToVtt({
+              pySpec,
+              videoPath: videoFile,
+              uploadsDir: UPLOADS,
+              projectId: project.id,
+              language: ['auto', 'hi', 'en'].includes(body.language) ? body.language : 'auto',
+              model: ['tiny', 'base', 'small', 'medium'].includes(body.model) ? body.model : 'base'
+            });
+            await withProject(project.id, { hasCustomSubtitles: true, captionLanguage: result.language });
+            tj.status = 'complete';
+            tj.result = {
+              cuesCount: result.cuesCount,
+              language: result.language,
+              langTag: result.langTag,
+              engine: result.engine,
+              model: result.model
+            };
+            tj.completedAt = Date.now();
+          } catch (err) {
+            tj.status = 'failed';
+            tj.error = err.message;
+            tj.completedAt = Date.now();
+          }
+        })();
+
+        return json(res, 202, {
+          transcribeJobId,
+          status: tj.status,
+          engine: tj.engine
+        });
+      }
+
       if (req.method === 'GET' && parts[3] === 'auto-jobs') {
         const clips = project.autoClips || [];
         const items = clips.map(clip => {
@@ -1512,9 +1756,11 @@ function createApp(config = {}) {
           const headerHook = String(body.headerHook || '').trim();
           const headerStyle = String(body.headerStyle || 'card').trim();
           const headerColor = String(body.headerColor || '#FFE500').trim();
+          const headerTiming = body.headerTiming === 'first3' ? 'first3' : 'always';
           const bottomText = String(body.bottomText || '').trim();
           const framingMode = ['fit-bars', 'blur-bg', 'crop-fill'].includes(body.framingMode) ? body.framingMode : 'fit-bars';
           const zoom = Math.max(0.5, Math.min(2.0, Number(body.zoom) || 1.0));
+          const topicKeywords = String(body.topicKeywords || '').trim();
 
           if (mode === 'full') {
             segmentSeconds = Math.max(10, Math.min(600, Number(body.segmentSeconds) || 60));
@@ -1548,7 +1794,7 @@ function createApp(config = {}) {
             }
             const wanted = Math.max(1, Math.min(50, Math.floor(Number(body.clipCount) || 3)));
             const targetDuration = Number(body.targetDuration) || 40;
-            const pool = findHighlights(cues, project.duration, Math.min(100, wanted * 3), targetDuration);
+            const pool = findHighlights(cues, project.duration, Math.min(100, wanted * 3), targetDuration, topicKeywords);
             const aiRes = await rankWithLocalAi(pool, wanted);
             aiDiagnostic = aiRes.diagnostic || '';
             aiUsed = Boolean(aiRes.selected);
@@ -1575,6 +1821,7 @@ function createApp(config = {}) {
           const style = body.style || { font: 'Nirmala UI', size: 72, color: '#ffffff', background: 'Pill', position: 'Bottom' };
           const ratio = parseRatio(body.ratio || '9:16');
           const resolution = body.resolution || '1080p';
+          const quality = ['fast', 'balanced', 'high'].includes(body.quality) ? body.quality : 'balanced';
           const watermark = body.watermark || null;
           const copyrightShield = body.copyrightShield || null;
           const captionMode = body.captionMode || 'Burned in';
@@ -1585,12 +1832,14 @@ function createApp(config = {}) {
             captions: h.captions,
             ratio,
             resolution,
+            quality,
             captionMode,
             framingMode,
             zoom,
             headerHook: h.headerHook || headerHook || null,
             headerStyle: h.headerStyle || headerStyle || 'card',
             headerColor: h.headerColor || headerColor || '#FFE500',
+            headerTiming,
             bottomText: h.bottomText || bottomText || null,
             partBadge: h.partBadge || null,
             clipTitle: h.title,
@@ -1606,12 +1855,14 @@ function createApp(config = {}) {
             start: j.start,
             end: j.end,
             score: highlights[i].score,
+            scoreBreakdown: highlights[i].scoreBreakdown || null,
             selectionReason: highlights[i].selectionReason || null,
             aiPicked: Boolean(highlights[i].aiPicked),
             downloadName: j.downloadName,
             headerHook: j.headerHook,
             headerStyle: j.headerStyle,
             headerColor: j.headerColor,
+            headerTiming: j.headerTiming,
             bottomText: j.bottomText,
             partBadge: j.partBadge,
             framingMode: j.framingMode,
@@ -1766,7 +2017,8 @@ function createApp(config = {}) {
   return {
     server,
     accessKey,
-    cleanup: () => clearInterval(cleanupTimer),
+    cleanup: () => { clearInterval(cleanupTimer); scheduler.stop(); },
+    scheduler,
     async init() {
       mediaToolsStatus = await checkMediaTools();
       return mediaToolsStatus;
