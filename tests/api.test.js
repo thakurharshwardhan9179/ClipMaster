@@ -692,4 +692,131 @@ describe('ClipMaster HTTP API & Security Integration', () => {
     await origFetch(`${baseUrl}/api/projects/${audioProj.id}`, { method: 'DELETE' });
     await origFetch(`${baseUrl}/api/projects/${silentProj.id}`, { method: 'DELETE' });
   });
+
+  it('supports two-step full-movie workflow: sequential plan, selective batch render, cancel pending, flags, and restart recovery', async () => {
+    const ffmpegBin = getFfmpegBin();
+    const movieSample = path.join(tmpData, 'sample_50s.mp4');
+    execFileSync(ffmpegBin, [
+      '-y', '-f', 'lavfi', '-i', 'testsrc=duration=50:size=320x240:rate=4',
+      '-f', 'lavfi', '-i', 'sine=frequency=330:duration=50',
+      '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '40', '-c:a', 'aac', '-shortest', movieSample
+    ], { windowsHide: true, timeout: 30000 });
+
+    const buf = fs.readFileSync(movieSample);
+    const up = await origFetch(`${baseUrl}/api/upload/chunk`, {
+      method: 'POST',
+      headers: {
+        'x-upload-id': 'up_two_step_movie',
+        'x-chunk-index': '0',
+        'x-total-chunks': '1',
+        'x-file-name': 'movie_50s.mp4',
+        'x-file-size': String(buf.length)
+      },
+      body: buf
+    });
+    assert.equal(up.status, 201);
+    const proj = (await up.json()).project;
+    assert.ok(proj.duration >= 49);
+
+    // Plan entire 50s video as 10s segments, rendering only first 2 parts initially
+    const planRes = await origFetch(`${baseUrl}/api/projects/${proj.id}/auto-shorts`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        mode: 'full',
+        segmentSeconds: 10,
+        initialRenderCount: 2,
+        resolution: '720p',
+        ratio: '9:16'
+      })
+    });
+    assert.equal(planRes.status, 202);
+    const planData = await planRes.json();
+    assert.equal(planData.total, 5);
+    assert.equal(planData.renderedCount, 2);
+    assert.equal(planData.plannedCount, 3);
+    assert.equal(planData.clips[0].partNumber, 1);
+    assert.equal(planData.clips[0].start, 0);
+    assert.equal(planData.clips[0].end, 10);
+    assert.equal(planData.clips[1].start, 10);
+    assert.equal(planData.clips[2].status, 'planned');
+    assert.equal(planData.clips[4].partNumber, 5);
+
+    const jobsSnap1 = await origFetch(`${baseUrl}/api/projects/${proj.id}/auto-jobs`).then(r => r.json());
+    assert.equal(jobsSnap1.total, 5);
+    assert.equal(jobsSnap1.planned, 3);
+
+    // Cancel pending queue -> returns queued/rendering parts cleanly to planned
+    const cancelRes = await origFetch(`${baseUrl}/api/projects/${proj.id}/clips/cancel-pending`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' }
+    });
+    assert.equal(cancelRes.status, 200);
+    const cancelData = await cancelRes.json();
+    assert.equal(cancelData.ok, true);
+
+    // Wait briefly for any active job cancellation cleanup, then render ONLY Part-3 via render-batch
+    await new Promise(r => setTimeout(r, 300));
+    const batchRes = await origFetch(`${baseUrl}/api/projects/${proj.id}/clips/render-batch`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jobIds: [planData.clips[2].jobId] })
+    });
+    assert.equal(batchRes.status, 202);
+    const batchData = await batchRes.json();
+    assert.equal(batchData.queuedCount, 1);
+    const part3JobId = batchData.queuedJobIds[0];
+    assert.equal(batchData.clips[2].jobId, part3JobId);
+
+    let part3Done = null;
+    for (let i = 0; i < 60; i++) {
+      await new Promise(r => setTimeout(r, 400));
+      const snap = await origFetch(`${baseUrl}/api/projects/${proj.id}/auto-jobs`).then(r => r.json());
+      const j3 = snap.jobs.find(j => j.jobId === part3JobId);
+      if (j3 && (j3.status === 'complete' || j3.status === 'failed')) {
+        part3Done = j3;
+        break;
+      }
+    }
+    assert.ok(part3Done, 'Part-3 render did not finish in time');
+    assert.equal(part3Done.status, 'complete', part3Done.error || '');
+
+    // Mark Part-3 as downloaded & published
+    const markRes = await origFetch(`${baseUrl}/api/projects/${proj.id}/clips/${part3JobId}/mark`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ downloaded: true, published: true })
+    });
+    assert.equal(markRes.status, 200);
+    const markBody = await markRes.json();
+    assert.equal(markBody.clip.downloaded, true);
+    assert.equal(markBody.clip.published, true);
+
+    // Simulate Colab / server restart against same tmpData directory
+    const restartedApp = createApp({
+      rootDir: path.join(__dirname, '..'),
+      dataDir: tmpData,
+      port: 0,
+      accessKey: 'test-access-key-9999'
+    });
+    await restartedApp.init();
+    const restartedUrl = await new Promise(resolve => {
+      restartedApp.server.listen(0, '127.0.0.1', () => {
+        resolve(`http://127.0.0.1:${restartedApp.server.address().port}`);
+      });
+    });
+    try {
+      const recoverySnap = await origFetch(`${restartedUrl}/api/projects/${proj.id}/auto-jobs`).then(r => r.json());
+      assert.equal(recoverySnap.total, 5);
+      assert.equal(recoverySnap.failed, 0, 'Unrendered parts after restart must recover as planned, not failed');
+      const rPart3 = recoverySnap.jobs.find(j => j.jobId === part3JobId);
+      assert.equal(rPart3.status, 'complete');
+      assert.ok(recoverySnap.planned >= 2);
+    } finally {
+      restartedApp.cleanup();
+      await new Promise(resolve => restartedApp.server.close(resolve));
+    }
+
+    await origFetch(`${baseUrl}/api/projects/${proj.id}`, { method: 'DELETE' });
+  });
 });

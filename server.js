@@ -80,7 +80,7 @@ function loadDotEnv(rootDir) {
 const execFileAsync = promisify(execFile);
 
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024 * 1024; // 8 GB
-const MAX_PARALLEL_RENDERS = 2;
+const MAX_PARALLEL_RENDERS = Math.max(1, Math.min(4, Number(process.env.CLIPMASTER_PARALLEL_RENDERS) || (os.cpus().length <= 2 ? 1 : 2)));
 const JOB_TTL_MS = 2 * 60 * 60 * 1000; // 2 hours
 const ALLOWED_VIDEO_EXTS = new Set(['.mp4', '.mov', '.m4v', '.webm', '.mkv']);
 
@@ -100,7 +100,7 @@ function getNetworkIps() {
 function createApp(config = {}) {
   const ROOT = config.rootDir || __dirname;
   if (config.loadEnv !== false) loadDotEnv(ROOT);
-  const DATA = config.dataDir || path.join(ROOT, 'data');
+  const DATA = config.dataDir || process.env.CLIPMASTER_DATA_DIR || path.join(ROOT, 'data');
   const UPLOADS = path.join(DATA, 'uploads');
   const EXPORTS = path.join(DATA, 'exports');
   const PREVIEWS = path.join(EXPORTS, 'previews');
@@ -1724,20 +1724,34 @@ function createApp(config = {}) {
           if (job) {
             return {
               jobId: clip.jobId,
-              status: job.status,
+              status: job.status === 'cancelled' && !fs.existsSync(file) ? 'planned' : job.status,
               progress: job.progress || 0,
               error: job.error || null,
               downloadUrl: job.status === 'complete' ? `/api/jobs/${clip.jobId}/download` : null
             };
           }
-          return fs.existsSync(file)
-            ? { jobId: clip.jobId, status: 'complete', progress: 100, downloadUrl: `/api/jobs/${clip.jobId}/download` }
-            : { jobId: clip.jobId, status: 'failed', progress: 0, error: 'Render did not persist across server restart.' };
+          if (fs.existsSync(file)) {
+            return { jobId: clip.jobId, status: 'complete', progress: 100, downloadUrl: `/api/jobs/${clip.jobId}/download` };
+          }
+          if (clip.cleared) {
+            return { jobId: clip.jobId, status: 'cleared', progress: 100, downloadUrl: null };
+          }
+          if (clip.status === 'failed' && clip.lastError) {
+            return { jobId: clip.jobId, status: 'failed', progress: 0, error: clip.lastError, downloadUrl: null };
+          }
+          // Unrendered parts or queued jobs after restart remain Planned and ready for sequential batch rendering
+          return { jobId: clip.jobId, status: 'planned', progress: 0, error: null, downloadUrl: null };
         });
         const complete = items.filter(x => x.status === 'complete').length;
-        const failed = items.filter(x => x.status === 'failed' || x.status === 'cancelled').length;
-        const progress = items.length ? Math.round(items.reduce((s, x) => s + (x.status === 'complete' ? 100 : x.progress), 0) / items.length) : 0;
-        return json(res, 200, { jobs: items, total: items.length, complete, failed, progress });
+        const failed = items.filter(x => x.status === 'failed').length;
+        const planned = items.filter(x => x.status === 'planned').length;
+        const rendering = items.filter(x => x.status === 'rendering').length;
+        const queued = items.filter(x => x.status === 'queued').length;
+        const activeItems = items.filter(x => x.status !== 'planned' && x.status !== 'cleared');
+        const progress = activeItems.length
+          ? Math.round(activeItems.reduce((s, x) => s + (x.status === 'complete' ? 100 : x.progress), 0) / activeItems.length)
+          : (items.length && complete === items.length ? 100 : 0);
+        return json(res, 200, { jobs: items, total: items.length, complete, failed, planned, rendering, queued, progress });
       }
 
       if (req.method === 'POST' && parts[3] === 'auto-shorts') {
@@ -1778,6 +1792,7 @@ function createApp(config = {}) {
                 ? partPattern.replace(/\{n\}/gi, String(partNum)).replace(/\{pad\}/gi, String(partNum).padStart(3, '0'))
                 : `Part-${partNum}`;
               highlights.push({
+                partNumber: partNum,
                 start,
                 end,
                 score: null,
@@ -1805,6 +1820,7 @@ function createApp(config = {}) {
 
             for (let i = 0; i < highlights.length; i++) {
               const partNum = i + 1;
+              highlights[i].partNumber = partNum;
               highlights[i].partBadge = partPattern
                 ? partPattern.replace(/\{n\}/gi, String(partNum)).replace(/\{pad\}/gi, String(partNum).padStart(3, '0'))
                 : `Part ${partNum}`;
@@ -1815,7 +1831,7 @@ function createApp(config = {}) {
             }
           }
 
-          // Clean up any previous auto-clips on this project before creating a new batch
+          // Clean up any previous auto-clips on this project before creating a new batch/plan
           (project.autoClips || []).forEach(old => {
             cancelJob(old.jobId);
             removeClipArtifacts(old.jobId);
@@ -1829,57 +1845,110 @@ function createApp(config = {}) {
           const copyrightShield = body.copyrightShield || null;
           const captionMode = body.captionMode || 'Burned in';
 
-          const created = highlights.map((h, i) => renderJob(project, {
-            start: h.start,
-            end: h.end,
-            captions: h.captions,
-            ratio,
-            resolution,
-            quality,
-            captionMode,
-            framingMode,
-            zoom,
-            headerHook: h.headerHook || headerHook || null,
-            headerStyle: h.headerStyle || headerStyle || 'card',
-            headerColor: h.headerColor || headerColor || '#FFE500',
-            headerTiming,
-            bottomText: h.bottomText || bottomText || null,
-            partBadge: h.partBadge || null,
-            clipTitle: h.title,
-            downloadName: `ClipMaster-${mode === 'full' ? 'Part' : 'Short'}-${String(i + 1).padStart(3, '0')}-${safeName(h.title).slice(0, 32)}.mp4`,
-            style,
-            watermark,
-            copyrightShield
-          }));
+          // Optional initialRenderCount allows Full Movie plans to render first N parts immediately and keep the rest as Planned
+          let renderLimit = highlights.length;
+          if (body.initialRenderCount !== undefined && body.initialRenderCount !== null && body.initialRenderCount !== 'all') {
+            renderLimit = Math.max(0, Math.min(highlights.length, Math.floor(Number(body.initialRenderCount) || 0)));
+          }
 
-          const clips = created.map((j, i) => ({
-            jobId: j.id,
-            title: j.title,
-            start: j.start,
-            end: j.end,
-            score: highlights[i].score,
-            scoreBreakdown: highlights[i].scoreBreakdown || null,
-            selectionReason: highlights[i].selectionReason || null,
-            aiPicked: Boolean(highlights[i].aiPicked),
-            downloadName: j.downloadName,
-            headerHook: j.headerHook,
-            headerStyle: j.headerStyle,
-            headerColor: j.headerColor,
-            headerTiming: j.headerTiming,
-            bottomText: j.bottomText,
-            partBadge: j.partBadge,
-            framingMode: j.framingMode,
-            zoom: j.zoom,
-            ratio: j.ratio,
-            speedShift: j.speedShift,
-            captions: j.captions,
-            style: j.style,
-            downloadUrl: `/api/jobs/${j.id}/download`
-          }));
+          const clips = highlights.map((h, i) => {
+            const dlName = `ClipMaster-${mode === 'full' ? 'Part' : 'Short'}-${String(i + 1).padStart(3, '0')}-${safeName(h.title).slice(0, 32)}.mp4`;
+            if (i < renderLimit) {
+              const j = renderJob(project, {
+                start: h.start,
+                end: h.end,
+                captions: h.captions,
+                ratio,
+                resolution,
+                quality,
+                captionMode,
+                framingMode,
+                zoom,
+                headerHook: h.headerHook || headerHook || null,
+                headerStyle: h.headerStyle || headerStyle || 'card',
+                headerColor: h.headerColor || headerColor || '#FFE500',
+                headerTiming,
+                bottomText: h.bottomText || bottomText || null,
+                partBadge: h.partBadge || null,
+                clipTitle: h.title,
+                downloadName: dlName,
+                style,
+                watermark,
+                copyrightShield
+              });
+              return {
+                jobId: j.id,
+                partNumber: h.partNumber || (i + 1),
+                status: 'queued',
+                title: j.title,
+                start: j.start,
+                end: j.end,
+                score: h.score,
+                scoreBreakdown: h.scoreBreakdown || null,
+                selectionReason: h.selectionReason || null,
+                aiPicked: Boolean(h.aiPicked),
+                downloadName: j.downloadName,
+                headerHook: j.headerHook,
+                headerStyle: j.headerStyle,
+                headerColor: j.headerColor,
+                headerTiming: j.headerTiming,
+                bottomText: j.bottomText,
+                partBadge: j.partBadge,
+                framingMode: j.framingMode,
+                zoom: j.zoom,
+                ratio: j.ratio,
+                resolution: j.resolution,
+                quality,
+                captionMode,
+                speedShift: j.speedShift,
+                captions: j.captions,
+                style: j.style,
+                downloadUrl: `/api/jobs/${j.id}/download`
+              };
+            }
+
+            const planId = crypto.randomUUID();
+            return {
+              jobId: planId,
+              partNumber: h.partNumber || (i + 1),
+              status: 'planned',
+              title: h.title,
+              start: h.start,
+              end: h.end,
+              score: h.score,
+              scoreBreakdown: h.scoreBreakdown || null,
+              selectionReason: h.selectionReason || null,
+              aiPicked: Boolean(h.aiPicked),
+              downloadName: dlName,
+              headerHook: h.headerHook || headerHook || null,
+              headerStyle: h.headerStyle || headerStyle || 'card',
+              headerColor: h.headerColor || headerColor || '#FFE500',
+              headerTiming,
+              bottomText: h.bottomText || bottomText || null,
+              partBadge: h.partBadge || null,
+              framingMode,
+              zoom,
+              ratio,
+              resolution,
+              quality,
+              captionMode,
+              speedShift: Boolean(copyrightShield && copyrightShield.enabled !== false && copyrightShield.speedShift !== false),
+              captions: h.captions,
+              style,
+              downloadUrl: `/api/jobs/${planId}/download`
+            };
+          });
+
+          const renderDefaults = {
+            ratio, resolution, quality, captionMode, framingMode, zoom,
+            headerHook, headerStyle, headerColor, headerTiming, bottomText,
+            style, watermark, copyrightShield
+          };
 
           await withProject(project.id, {
             autoClips: clips,
             captionStyle: style,
+            renderDefaults,
             autoMode: mode,
             segmentSeconds,
             captionLanguage: track?.language || null,
@@ -1894,12 +1963,162 @@ function createApp(config = {}) {
             aiDiagnostic,
             model: aiUsed ? (process.env.CLIPMASTER_AI_MODEL || 'qwen2.5:3b') : null,
             segmentSeconds,
+            renderedCount: renderLimit,
+            plannedCount: Math.max(0, clips.length - renderLimit),
             total: clips.length,
             clips
           });
         } catch (e) {
           return json(res, 422, { error: e.message });
         }
+      }
+
+      // ── Render Selected / Next Batch of Planned Movie Parts ─
+      if (req.method === 'POST' && parts[3] === 'clips' && parts[4] === 'render-batch') {
+        let body;
+        try { body = await parseBody(req, 4 * 1024 * 1024); } catch (e) { return json(res, 400, { error: e.message }); }
+
+        try {
+          const existing = Array.isArray(project.autoClips) ? project.autoClips : [];
+          if (!existing.length) return json(res, 400, { error: 'No planned or generated clips found for this project.' });
+
+          const targetSet = new Set();
+          if (Array.isArray(body.jobIds) && body.jobIds.length) {
+            for (const id of body.jobIds) {
+              if (isUuid(id)) targetSet.add(id);
+            }
+          } else {
+            const wantCount = body.count === 'all'
+              ? existing.length
+              : Math.max(1, Math.min(50, Math.floor(Number(body.count) || 5)));
+            for (const c of existing) {
+              if (targetSet.size >= wantCount) break;
+              const activeJob = jobs.get(c.jobId);
+              const mp4Exists = fs.existsSync(safeResolveInside(EXPORTS, `${c.jobId}.mp4`));
+              const isBusy = activeJob && (activeJob.status === 'queued' || activeJob.status === 'rendering');
+              if (!isBusy && (!mp4Exists || body.includeCompleted) && !c.cleared) {
+                targetSet.add(c.jobId);
+              }
+            }
+          }
+
+          if (!targetSet.size) {
+            return json(res, 200, { ok: true, queuedCount: 0, queuedJobIds: [], clips: existing, message: 'No remaining unrendered parts to queue.' });
+          }
+
+          const defaults = project.renderDefaults || {};
+          const overrideOpts = body.useCurrentSettings && body.options ? body.options : {};
+          const queuedJobIds = [];
+
+          const updatedClips = existing.map(c => {
+            if (!targetSet.has(c.jobId)) return c;
+            const activeJob = jobs.get(c.jobId);
+            if (activeJob && (activeJob.status === 'queued' || activeJob.status === 'rendering')) {
+              return c;
+            }
+
+            const oldId = c.jobId;
+            const mergedStyle = normalizeCaptionStyle(overrideOpts.style || c.style || project.captionStyle || defaults.style || {});
+            const j = renderJob(project, {
+              start: c.start,
+              end: c.end,
+              captions: c.captions,
+              ratio: overrideOpts.ratio || c.ratio || defaults.ratio || '9:16',
+              resolution: overrideOpts.resolution || c.resolution || defaults.resolution || '1080p',
+              quality: overrideOpts.quality || c.quality || defaults.quality || 'balanced',
+              captionMode: overrideOpts.captionMode || c.captionMode || defaults.captionMode || 'Burned in',
+              framingMode: overrideOpts.framingMode || c.framingMode || defaults.framingMode || 'fit-bars',
+              zoom: overrideOpts.zoom !== undefined ? overrideOpts.zoom : (c.zoom ?? defaults.zoom ?? 1.0),
+              headerHook: overrideOpts.headerHook !== undefined ? overrideOpts.headerHook : (c.headerHook ?? defaults.headerHook ?? null),
+              headerStyle: overrideOpts.headerStyle || c.headerStyle || defaults.headerStyle || 'card',
+              headerColor: overrideOpts.headerColor || c.headerColor || defaults.headerColor || '#FFE500',
+              headerTiming: overrideOpts.headerTiming || c.headerTiming || defaults.headerTiming || 'always',
+              bottomText: overrideOpts.bottomText !== undefined ? overrideOpts.bottomText : (c.bottomText ?? defaults.bottomText ?? null),
+              partBadge: c.partBadge || c.title,
+              clipTitle: c.title || c.partBadge,
+              downloadName: c.downloadName,
+              style: mergedStyle,
+              watermark: overrideOpts.watermark !== undefined ? overrideOpts.watermark : defaults.watermark,
+              copyrightShield: overrideOpts.copyrightShield !== undefined ? overrideOpts.copyrightShield : defaults.copyrightShield
+            });
+            queuedJobIds.push(j.id);
+            removeClipArtifacts(oldId);
+            return {
+              ...c,
+              jobId: j.id,
+              cleared: false,
+              status: 'queued',
+              lastError: null,
+              ratio: j.ratio,
+              resolution: j.resolution,
+              framingMode: j.framingMode,
+              zoom: j.zoom,
+              headerHook: j.headerHook,
+              headerStyle: j.headerStyle,
+              headerColor: j.headerColor,
+              headerTiming: j.headerTiming,
+              bottomText: j.bottomText,
+              speedShift: j.speedShift,
+              captions: j.captions,
+              style: j.style,
+              downloadUrl: `/api/jobs/${j.id}/download`
+            };
+          });
+
+          await withProject(project.id, { autoClips: updatedClips });
+          return json(res, 202, {
+            ok: true,
+            queuedCount: queuedJobIds.length,
+            queuedJobIds,
+            clips: updatedClips
+          });
+        } catch (e) {
+          return json(res, 422, { error: e.message });
+        }
+      }
+
+      // ── Pause / Cancel Pending Renders Without Deleting Completed Parts ─
+      if (req.method === 'POST' && parts[3] === 'clips' && parts[4] === 'cancel-pending') {
+        let cancelledCount = 0;
+        const existing = Array.isArray(project.autoClips) ? project.autoClips : [];
+        const updatedClips = existing.map(c => {
+          const job = jobs.get(c.jobId);
+          if (job && (job.status === 'queued' || job.status === 'rendering')) {
+            if (cancelJob(c.jobId)) cancelledCount++;
+            return { ...c, status: 'planned' };
+          }
+          return c;
+        });
+        await withProject(project.id, { autoClips: updatedClips });
+        return json(res, 200, { ok: true, cancelledCount, clips: updatedClips });
+      }
+
+      // ── Track Downloaded / Published Status & Optional Storage Cleanup ─
+      if (req.method === 'POST' && parts[3] === 'clips' && parts[4] && parts[5] === 'mark') {
+        const clipId = parts[4];
+        if (!isUuid(clipId)) return json(res, 400, { error: 'Invalid clip ID.' });
+        let body;
+        try { body = await parseBody(req); } catch (e) { return json(res, 400, { error: e.message }); }
+
+        let found = null;
+        const updatedClips = (project.autoClips || []).map(c => {
+          if (c.jobId !== clipId) return c;
+          const next = {
+            ...c,
+            downloaded: body.downloaded !== undefined ? Boolean(body.downloaded) : Boolean(c.downloaded),
+            published: body.published !== undefined ? Boolean(body.published) : Boolean(c.published),
+            cleared: body.freeSpace ? true : Boolean(c.cleared)
+          };
+          found = next;
+          return next;
+        });
+        if (!found) return json(res, 404, { error: 'Clip not found in project.' });
+        if (body.freeSpace) {
+          cancelJob(clipId);
+          removeClipArtifacts(clipId);
+        }
+        await withProject(project.id, { autoClips: updatedClips });
+        return json(res, 200, { ok: true, clip: found });
       }
 
       if (req.method === 'POST' && parts[3] === 'render') {
@@ -1922,6 +2141,9 @@ function createApp(config = {}) {
               return {
                 ...c,
                 jobId: job.id,
+                cleared: false,
+                status: 'queued',
+                lastError: null,
                 title: options.clipTitle || options.partBadge || c.title,
                 partBadge: options.partBadge !== undefined ? options.partBadge : c.partBadge,
                 headerHook: options.headerHook !== undefined ? options.headerHook : c.headerHook,

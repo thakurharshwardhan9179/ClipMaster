@@ -53,6 +53,8 @@ facebook_access_token = "" # @param {{type:"string"}}
 # @markdown *(Optional) Paste your Meta / Facebook User Access Token above to auto-connect your Facebook Page & Instagram accounts.*
 custom_access_key = "" # @param {{type:"string"}}
 # @markdown *(Optional) Set a custom remote login password/key (minimum 8 chars). Leave blank to auto-generate one.*
+save_to_google_drive = True # @param {{type:"boolean"}}
+# @markdown *(Recommended) Keep uploaded movies, Full-Movie part plans, rendered clips & social accounts saved in Google Drive across Colab restarts.*
 
 import os
 import time
@@ -87,8 +89,21 @@ with open(zip_path, "wb") as f:
 with zipfile.ZipFile(zip_path, "r") as zip_ref:
     zip_ref.extractall(app_dir)
 
-os.makedirs(f"{{app_dir}}/data/uploads", exist_ok=True)
-os.makedirs(f"{{app_dir}}/data/exports/previews", exist_ok=True)
+data_dir = f"{{app_dir}}/data"
+storage_label = "Session Disk (Temporary — lost if runtime resets)"
+if save_to_google_drive:
+    try:
+        from google.colab import drive
+        print("💾 Mounting Google Drive for permanent movie & clip storage...")
+        drive.mount('/content/drive', force_remount=False)
+        if os.path.isdir('/content/drive/MyDrive'):
+            data_dir = "/content/drive/MyDrive/ClipMaster_Data"
+            storage_label = "Google Drive (/content/drive/MyDrive/ClipMaster_Data)"
+    except Exception as _drive_err:
+        print(f"⚠️ Google Drive mount skipped ({{_drive_err}}); using session disk.")
+
+os.makedirs(f"{{data_dir}}/uploads", exist_ok=True)
+os.makedirs(f"{{data_dir}}/exports/previews", exist_ok=True)
 os.makedirs(f"{{app_dir}}/assets/bgm", exist_ok=True)
 
 print("⏳ [5/5] Launching Server & Creating Mobile Link...")
@@ -99,6 +114,7 @@ time.sleep(1)
 node_env = os.environ.copy()
 node_env["PATH"] = "/usr/local/bin:" + node_env.get("PATH", "")
 node_env["PORT"] = "4173"
+node_env["CLIPMASTER_DATA_DIR"] = data_dir
 if facebook_access_token and facebook_access_token.strip():
     node_env["FB_ACCESS_TOKEN"] = facebook_access_token.strip()
 if custom_access_key and len(custom_access_key.strip()) >= 8:
@@ -119,7 +135,7 @@ for _ in range(25):
 
 access_key = custom_access_key.strip() if (custom_access_key and len(custom_access_key.strip()) >= 8) else ""
 if not access_key:
-    key_file = f"{{app_dir}}/data/.access_key"
+    key_file = f"{{data_dir}}/.access_key"
     if os.path.exists(key_file):
         with open(key_file, "r", encoding="utf-8") as kf:
             access_key = kf.read().strip()
@@ -162,6 +178,7 @@ if public_url and health and health.get("ok"):
 
       <div style="color: #c9d1d9; font-size: 13px; line-height: 1.7;">
         <p style="margin: 6px 0;">🔐 <b>Remote Access Key (Password for Tunnel Login):</b><br><code style="color:#00ff88;background:#0d1117;padding:4px 10px;border-radius:6px;font-size:15px;display:inline-block;margin-top:4px;user-select:all">{{access_key or 'See /content/clipmaster/server.log'}}</code></p>
+        <p style="margin: 6px 0;">💾 <b>Storage Mode:</b> <code style="color:#8cb8ff;background:#0d1117;padding:2px 8px;border-radius:5px">{{storage_label}}</code></p>
         <p style="margin: 6px 0; color:#8b949e; font-size:12px;">📱 <b>Mobile Tip:</b> Open this link on Chrome/Safari and tap <b>'Add to Home Screen'</b>. Keep this Colab tab open while rendering.</p>
       </div>
     </div>

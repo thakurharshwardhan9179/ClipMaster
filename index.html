@@ -2567,6 +2567,138 @@
       border: 1px solid rgba(255, 107, 107, 0.3);
       color: var(--red);
     }
+    .clip-status.planned {
+      background: rgba(81, 215, 255, 0.12);
+      border: 1px solid rgba(81, 215, 255, 0.3);
+      color: var(--cyan);
+    }
+    .clip-status.cleared {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px dashed rgba(255, 255, 255, 0.25);
+      color: var(--muted);
+    }
+    .clips-plan-toolbar {
+      margin: 10px 0 14px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .clips-plan-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .clips-coverage-summary {
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text);
+    }
+    .clip-filter-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .clip-filter-tab {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .clip-filter-tab.active {
+      background: rgba(200, 255, 99, 0.15);
+      border-color: rgba(200, 255, 99, 0.45);
+      color: var(--lime);
+    }
+    .clips-batch-controls {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .clips-batch-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .clips-batch-group select,
+    .clips-batch-group input[type="number"] {
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 3px 6px;
+      font-size: 11px;
+    }
+    .clips-batch-group input[type="number"] {
+      width: 54px;
+    }
+    .clip-select-wrap {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      z-index: 4;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: rgba(10, 12, 18, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      cursor: pointer;
+    }
+    .clip-select-cb {
+      width: 14px;
+      height: 14px;
+      accent-color: var(--lime);
+      cursor: pointer;
+      margin: 0;
+    }
+    .clip-done-tags {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      margin-top: 3px;
+    }
+    .clip-done-tag {
+      font-size: 9px;
+      font-weight: 700;
+      padding: 1px 6px;
+      border-radius: 4px;
+      background: rgba(56, 211, 153, 0.14);
+      color: #6ee7b7;
+      border: 1px solid rgba(56, 211, 153, 0.3);
+    }
+    .btn-clip-render {
+      background: rgba(200, 255, 99, 0.14);
+      color: var(--lime);
+      border: 1px solid rgba(200, 255, 99, 0.35);
+    }
+    .btn-clip-render:hover:not(:disabled) {
+      background: rgba(200, 255, 99, 0.24);
+    }
+    .clip-card.is-filtered-out {
+      display: none !important;
+    }
     .clip-meta-row {
       display: flex;
       align-items: center;
@@ -3312,6 +3444,42 @@
               </div>
             </header>
 
+            <!-- Two-Step Full-Movie Plan & Batch Controls -->
+            <div class="clips-plan-toolbar" id="clipsPlanToolbar" hidden>
+              <div class="clips-plan-top">
+                <div class="clips-coverage-summary" id="clipsCoverageSummary">0 parts</div>
+                <div class="clip-filter-tabs" id="clipFilterTabs">
+                  <button type="button" class="clip-filter-tab active" data-filter="all">All</button>
+                  <button type="button" class="clip-filter-tab" data-filter="remaining">Remaining</button>
+                  <button type="button" class="clip-filter-tab" data-filter="ready">Ready</button>
+                  <button type="button" class="clip-filter-tab" data-filter="failed">Failed</button>
+                </div>
+              </div>
+              <div class="clips-batch-controls">
+                <div class="clips-batch-group">
+                  <span>Next</span>
+                  <select id="nextBatchCount">
+                    <option value="3">3 parts</option>
+                    <option value="5" selected>5 parts</option>
+                    <option value="10">10 parts</option>
+                    <option value="20">20 parts</option>
+                    <option value="all">All remaining</option>
+                  </select>
+                  <button type="button" class="btn btn-xs primary" id="btnRenderNextBatch">Render Next</button>
+                </div>
+                <div class="clips-batch-group">
+                  <span>Parts</span>
+                  <input type="number" id="rangePartStart" min="1" value="1" title="Start part number">
+                  <span>–</span>
+                  <input type="number" id="rangePartEnd" min="1" value="5" title="End part number">
+                  <button type="button" class="btn btn-xs" id="btnRenderRangeBatch">Render Range</button>
+                </div>
+                <button type="button" class="btn btn-xs" id="btnSelectVisibleClips">Select All</button>
+                <button type="button" class="btn btn-xs primary" id="btnRenderSelected" disabled>Render Selected (0)</button>
+                <button type="button" class="btn btn-xs danger" id="btnStopQueue" hidden>Stop Queue</button>
+              </div>
+            </div>
+
             <!-- Batch Progress Bar when generating -->
             <div class="batch-progress-banner" id="batchProgress" hidden>
               <div class="batch-progress-info">
@@ -3685,7 +3853,17 @@
                     <option value="180">3 minutes</option>
                   </select>
                 </label>
-                <small class="hint" id="fullHint">Split the entire video into equal segments.</small>
+                <label class="setting">
+                  <span>Render now</span>
+                  <select id="fullBatchLimit">
+                    <option value="5" selected>First 5 parts (plan rest)</option>
+                    <option value="3">First 3 parts (plan rest)</option>
+                    <option value="10">First 10 parts (plan rest)</option>
+                    <option value="0">Plan all parts only (0 now)</option>
+                    <option value="all">Render all parts now</option>
+                  </select>
+                </label>
+                <small class="hint" id="fullHint">Plan every part sequentially now, and render in safe batches anytime.</small>
               </div>
 
               <!-- ── Quick Editorial Presets ── -->
@@ -5136,11 +5314,7 @@
       const projects = await fetch('/api/projects').then(r => r.json());
       if (Array.isArray(projects) && projects[0]) {
         setupProjectUI(projects[0]);
-        if (projects[0].autoClips?.length) {
-          renderClipCards(projects[0].autoClips);
-          $('#batchProgress').hidden = false;
-          batchPolling = setInterval(() => pollBatch(projects[0], projects[0].autoClips), 1800);
-        }
+        syncAndMaybePollClips(projects[0]);
       }
     } catch (err) {
       if (errEl) errEl.textContent = err.message;
@@ -5383,14 +5557,27 @@
     $('#sbDuration').textContent = fmt(dur);
   }
 
+  let activeClipFilter = 'all';
+  const selectedClipIds = new Set();
+  const _lastJobStatusMap = new Map();
+  let _wasBatchActive = false;
+
   /* ── Setup Project UI ───────────────────────────────────── */
   function setupProjectUI(project) {
     stopBatchPolling();
+    _wasBatchActive = false;
+    activeClipFilter = 'all';
+    selectedClipIds.clear();
+    _lastJobStatusMap.clear();
     currentProject = project;
 
     // Reset generated clips & manual export state from any previous project
     if ($('#clipsList')) $('#clipsList').replaceChildren();
     if ($('#clipsSection')) $('#clipsSection').style.display = 'none';
+    if ($('#clipsPlanToolbar')) $('#clipsPlanToolbar').hidden = true;
+    $$('#clipFilterTabs .clip-filter-tab').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.filter === 'all');
+    });
     if ($('#studioClipsSummary')) $('#studioClipsSummary').style.display = 'none';
     if ($('#batchProgress')) $('#batchProgress').hidden = true;
     if ($('#manualDownloadBtn')) $('#manualDownloadBtn').hidden = true;
@@ -5497,18 +5684,34 @@
       if (batchHeader) batchHeader.style.display = 'none';
       return;
     }
-    const readyCount = clips.filter(c => $(`#clip-dl-${c.jobId}`)?.getAttribute('aria-disabled') === 'false').length;
+    let readyCount = 0;
+    let activeCount = 0;
+    let plannedCount = 0;
+    clips.forEach(c => {
+      const st = _lastJobStatusMap.get(c.jobId)?.status || c.status || 'queued';
+      if (st === 'complete') readyCount++;
+      else if (st === 'rendering' || st === 'queued') activeCount++;
+      else if (st === 'planned' || st === 'cleared') plannedCount++;
+    });
     if (batchHeader) {
       batchHeader.style.display = readyCount > 1 ? 'flex' : 'none';
     }
-    if (readyCount > 0) {
-      badge.textContent = `${readyCount} READY`;
-      badge.className = 'badge badge-green';
-      sbClips.textContent = `${readyCount} ready`;
-    } else {
-      badge.textContent = `${clips.length} QUEUED`;
+    if (activeCount > 0) {
+      badge.textContent = readyCount > 0 ? `${readyCount} READY · ${activeCount} QUEUED` : `${activeCount} QUEUED`;
       badge.className = 'badge badge-purple';
-      sbClips.textContent = `${clips.length} queued`;
+      sbClips.textContent = `${readyCount}/${clips.length} clips`;
+    } else if (readyCount > 0) {
+      badge.textContent = readyCount < clips.length ? `${readyCount}/${clips.length} READY` : `${readyCount} READY`;
+      badge.className = 'badge badge-green';
+      sbClips.textContent = readyCount < clips.length ? `${readyCount}/${clips.length} ready` : `${readyCount} ready`;
+    } else if (plannedCount > 0) {
+      badge.textContent = `${plannedCount} PLANNED`;
+      badge.className = 'badge badge-purple';
+      sbClips.textContent = `${plannedCount} planned`;
+    } else {
+      badge.textContent = `${clips.length} CLIPS`;
+      badge.className = 'badge badge-purple';
+      sbClips.textContent = `${clips.length} clips`;
     }
   }
 
@@ -6431,6 +6634,7 @@
     });
   });
   $('#segmentLen').addEventListener('change', updateFullHint);
+  $('#fullBatchLimit')?.addEventListener('change', updateFullHint);
   $('#clipDurationPref')?.addEventListener('change', updateFullHint);
 
   function updateFullHint() {
@@ -6438,7 +6642,15 @@
     const dur = currentProject?.duration || 0;
     const seg = parseInt($('#segmentLen').value) || 60;
     const count = dur ? Math.ceil(dur / seg) : '?';
-    $('#fullHint').textContent = `Splits the entire video into equal segments. No captions required. Estimated: ${count} clips.`;
+    const batchVal = $('#fullBatchLimit')?.value || '5';
+    if (batchVal === '0') {
+      $('#fullHint').textContent = `Plans all ${count} sequential parts now without rendering — pick any parts to render later.`;
+    } else if (batchVal === 'all') {
+      $('#fullHint').textContent = `Plans and queues all ${count} parts at once (recommended only for shorter videos).`;
+    } else {
+      const initN = parseInt(batchVal) || 5;
+      $('#fullHint').textContent = `Plans all ${count} sequential parts & renders first ${initN} now. Render remaining parts anytime!`;
+    }
 
     if (mode === 'highlights') {
       const pref = $('#clipDurationPref')?.value;
@@ -6467,7 +6679,212 @@
     });
   });
 
-  /* ── Auto Shorts Generation ─────────────────────────────── */
+  /* ── Auto Shorts Generation & Two-Step Plan Controls ───── */
+  function getClipStatusValue(clip) {
+    return _lastJobStatusMap.get(clip.jobId)?.status || clip.status || 'queued';
+  }
+
+  function renderClipDoneTags(clip, status) {
+    const el = $(`#clip-tags-${clip.jobId}`);
+    if (!el) return;
+    el.replaceChildren();
+    if (clip.downloaded) {
+      const s = document.createElement('span');
+      s.className = 'clip-done-tag';
+      s.textContent = '✓ Downloaded';
+      el.appendChild(s);
+    }
+    if (clip.published) {
+      const s = document.createElement('span');
+      s.className = 'clip-done-tag';
+      s.textContent = '✓ Published';
+      el.appendChild(s);
+    }
+    if (status === 'cleared') {
+      const s = document.createElement('span');
+      s.className = 'clip-done-tag';
+      s.style.opacity = '0.75';
+      s.textContent = 'Space Freed';
+      el.appendChild(s);
+    }
+  }
+
+  function applyClipFilter() {
+    const clips = currentProject?.autoClips || [];
+    clips.forEach(clip => {
+      const card = $(`#clip-${clip.jobId}`);
+      if (!card) return;
+      const st = getClipStatusValue(clip);
+      let show = true;
+      if (activeClipFilter === 'remaining') show = (st === 'planned' || st === 'cleared' || st === 'queued' || st === 'rendering');
+      else if (activeClipFilter === 'ready') show = (st === 'complete');
+      else if (activeClipFilter === 'failed') show = (st === 'failed');
+      card.classList.toggle('is-filtered-out', !show);
+    });
+  }
+
+  function updatePlanToolbar() {
+    const toolbar = $('#clipsPlanToolbar');
+    const clips = currentProject?.autoClips || [];
+    if (!toolbar) return;
+    if (!clips.length) {
+      toolbar.hidden = true;
+      return;
+    }
+    toolbar.hidden = false;
+
+    let ready = 0, active = 0, planned = 0, failed = 0, cleared = 0;
+    let firstRemainingIdx = -1;
+    clips.forEach((c, idx) => {
+      const st = getClipStatusValue(c);
+      if (st === 'complete') ready++;
+      else if (st === 'rendering' || st === 'queued') active++;
+      else if (st === 'failed') { failed++; if (firstRemainingIdx === -1) firstRemainingIdx = idx; }
+      else if (st === 'cleared') { cleared++; }
+      else { planned++; if (firstRemainingIdx === -1) firstRemainingIdx = idx; }
+    });
+
+    const total = clips.length;
+    const remCount = planned + failed;
+    const nextPartLabel = firstRemainingIdx >= 0 ? ` · Part-${clips[firstRemainingIdx].partNumber || (firstRemainingIdx + 1)} next` : '';
+    const summaryEl = $('#clipsCoverageSummary');
+    if (summaryEl) {
+      summaryEl.textContent = `${total} parts · ${ready} ready · ${planned} planned${active ? ` · ${active} rendering` : ''}${failed ? ` · ${failed} failed` : ''}${nextPartLabel}`;
+    }
+
+    const nextBtn = $('#btnRenderNextBatch');
+    const nextCountVal = $('#nextBatchCount')?.value || '5';
+    if (nextBtn) {
+      nextBtn.disabled = remCount === 0 || !currentProject;
+      if (remCount === 0) {
+        nextBtn.textContent = 'All Rendered ✓';
+      } else if (nextCountVal === 'all') {
+        nextBtn.textContent = `Render All (${remCount})`;
+      } else {
+        const take = Math.min(remCount, parseInt(nextCountVal, 10) || 5);
+        nextBtn.textContent = `Render Next ${take}`;
+      }
+    }
+
+    const rStart = $('#rangePartStart');
+    const rEnd = $('#rangePartEnd');
+    if (rStart && rEnd) {
+      rStart.max = total;
+      rEnd.max = total;
+      if (!rStart.dataset.userEdited && firstRemainingIdx >= 0) {
+        const startP = clips[firstRemainingIdx].partNumber || (firstRemainingIdx + 1);
+        rStart.value = startP;
+        rEnd.value = Math.min(total, startP + (parseInt(nextCountVal, 10) || 5) - 1);
+      }
+    }
+
+    const selBtn = $('#btnRenderSelected');
+    if (selBtn) {
+      const validSelected = [...selectedClipIds].filter(id => clips.some(c => c.jobId === id));
+      selBtn.disabled = validSelected.length === 0;
+      selBtn.textContent = `Render Selected (${validSelected.length})`;
+    }
+
+    const stopBtn = $('#btnStopQueue');
+    if (stopBtn) stopBtn.hidden = active === 0;
+
+    const countBadge = $('#clipsCountBadge');
+    if (countBadge) countBadge.textContent = active > 0 ? `${ready}/${total} READY` : `${ready}/${total} READY`;
+    const studioBadge = $('#studioClipsBadge');
+    if (studioBadge) studioBadge.textContent = `${ready}/${total} READY`;
+
+    applyClipFilter();
+  }
+
+  async function markClipFlags(clip, flags) {
+    if (!currentProject || !clip) return;
+    try {
+      const r = await fetch(`/api/projects/${currentProject.id}/clips/${clip.jobId}/mark`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(flags)
+      });
+      if (r.ok) {
+        const data = await r.json();
+        if (data.clip) {
+          Object.assign(clip, data.clip);
+          renderClipDoneTags(clip, getClipStatusValue(clip));
+        }
+      }
+    } catch {}
+  }
+
+  function gatherBatchRenderOptions() {
+    return {
+      language: $('#captionLang')?.value || 'auto',
+      ratio: $('.ratio-btn.active, .ratio-btn.on')?.dataset.ratio || '9:16',
+      resolution: $('#autoResolution')?.value || '1080',
+      quality: $('#exportQualitySelect')?.value || 'balanced',
+      framingMode: $('#framingSegments button.on')?.dataset.mode || 'fit-bars',
+      zoom: (Number($('#zoomRange')?.value) || 100) / 100,
+      headerHook: ($('#topHookInput')?.value || '').trim(),
+      headerStyle: $('#topHookStyle')?.value || 'card',
+      headerTiming: $('#topHookTiming')?.value || 'always',
+      headerColor: $('#hookColorSwatches button.on')?.dataset.color || '#FFE500',
+      bottomText: ($('#bottomContentInput')?.value || '').trim(),
+      partPattern: ($('#partPatternInput')?.value || 'Part-{n}').trim(),
+      captionMode: $('#captionMode')?.value || 'Burned in',
+      style: typeof getStyleSettings === 'function' ? getStyleSettings() : undefined,
+      watermark: typeof getWatermarkSettings === 'function' ? getWatermarkSettings() : undefined,
+      copyrightShield: typeof getCopyrightShieldSettings === 'function' ? getCopyrightShieldSettings() : undefined
+    };
+  }
+
+  async function renderClipBatch(payload) {
+    if (!currentProject) return toast('Upload or open a project first', 'error');
+    try {
+      const r = await fetch(`/api/projects/${currentProject.id}/clips/render-batch`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...payload,
+          useCurrentSettings: true,
+          options: gatherBatchRenderOptions()
+        })
+      });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || 'Could not queue batch');
+      if (!data.queuedCount) {
+        toast('No matching remaining parts to render', 'warn');
+        return;
+      }
+      if (Array.isArray(data.clips)) currentProject.autoClips = data.clips;
+      if (Array.isArray(payload.jobIds)) {
+        payload.jobIds.forEach(id => selectedClipIds.delete(id));
+      }
+      renderClipCards(currentProject.autoClips);
+      _wasBatchActive = true;
+      $('#batchProgress').hidden = false;
+      $('#studioNote').textContent = `Queued ${data.queuedCount} part${data.queuedCount > 1 ? 's' : ''} for rendering…`;
+      toast(`Queued ${data.queuedCount} part${data.queuedCount > 1 ? 's' : ''} for rendering!`, 'success');
+      pollBatch(currentProject, currentProject.autoClips);
+      if (!batchPolling) {
+        batchPolling = setInterval(() => pollBatch(currentProject, currentProject.autoClips), 1400);
+      }
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  }
+
+  async function syncAndMaybePollClips(project) {
+    if (!project || !project.autoClips?.length) return;
+    _wasBatchActive = false;
+    renderClipCards(project.autoClips);
+    const data = await pollBatch(project, project.autoClips, { initialSync: true });
+    if (data && ((data.rendering || 0) + (data.queued || 0)) > 0) {
+      _wasBatchActive = true;
+      $('#batchProgress').hidden = false;
+      if (!batchPolling) {
+        batchPolling = setInterval(() => pollBatch(project, project.autoClips), 1600);
+      }
+    }
+  }
+
   function renderClipCards(clips) {
     const list = $('#clipsList');
     if (!list) return;
@@ -6477,22 +6894,21 @@
     const clipsSec = $('#clipsSection');
     if (clipsSec) clipsSec.style.display = 'block';
 
-    const countBadge = $('#clipsCountBadge');
-    if (countBadge) countBadge.textContent = `${clips.length} READY`;
-
     const studioSummary = $('#studioClipsSummary');
     if (studioSummary) studioSummary.style.display = 'block';
-    const studioBadge = $('#studioClipsBadge');
-    if (studioBadge) studioBadge.textContent = `${clips.length} READY`;
 
     clips.forEach((clip, i) => {
       const isAi = clip.score || currentProject?.aiPicked;
+      const isChecked = selectedClipIds.has(clip.jobId);
       const card = document.createElement('div');
       card.className = 'clip-card';
       card.id = `clip-${clip.jobId}`;
       card.innerHTML = `
         <!-- Thumbnail Box (9:16 vertical short ratio) -->
         <div class="clip-thumb-box" id="clip-thumb-${clip.jobId}" title="Click to preview clip">
+          <label class="clip-select-wrap" title="Select part for batch render" onclick="event.stopPropagation()">
+            <input type="checkbox" class="clip-select-cb" data-job-id="${clip.jobId}" ${isChecked ? 'checked' : ''}>
+          </label>
           <video class="clip-thumb-video" id="clip-thumb-vid-${clip.jobId}" preload="metadata" muted playsinline></video>
           <div class="clip-thumb-overlay">
             <div class="clip-play-circle">
@@ -6520,6 +6936,7 @@
                 <span style="padding:1px 5px;border-radius:4px;background:rgba(255,255,255,0.05)">Story ${clip.scoreBreakdown.story}%</span>
               </div>` : ''}
               ${clip.headerHook ? `<span class="clip-hook-pill" style="font-size:10px;font-weight:700;color:var(--lime);background:rgba(200,255,99,0.08);padding:2px 7px;border-radius:4px;border:1px solid rgba(200,255,99,0.25);display:inline-block;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;margin-top:3px" title="${escHtml(clip.headerHook)}">📌 "${escHtml(clip.headerHook)}"</span>` : ''}
+              <div class="clip-done-tags" id="clip-tags-${clip.jobId}"></div>
             </div>
             <span class="clip-status queued" id="clip-status-${clip.jobId}">Queued</span>
           </div>
@@ -6551,6 +6968,10 @@
 
           <!-- Action Buttons row -->
           <div class="clip-actions-row" id="clip-actions-${clip.jobId}">
+            <button class="btn btn-clip-render" id="clip-render-${clip.jobId}" hidden title="Render this part now">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M5 3l14 9-14 9V3z"/></svg>
+              <span>Render Part</span>
+            </button>
             <button class="btn btn-clip-preview" id="clip-prev-${clip.jobId}" disabled>
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
               <span>Preview</span>
@@ -6576,6 +6997,32 @@
         </div>`;
       list.appendChild(card);
 
+      const cb = card.querySelector('.clip-select-cb');
+      if (cb) {
+        cb.addEventListener('change', () => {
+          if (cb.checked) selectedClipIds.add(clip.jobId);
+          else selectedClipIds.delete(clip.jobId);
+          updatePlanToolbar();
+        });
+      }
+
+      const renderBtn = card.querySelector('.btn-clip-render');
+      if (renderBtn) {
+        renderBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          renderClipBatch({ jobIds: [clip.jobId] });
+        });
+      }
+
+      const dlLink = card.querySelector('.btn-clip-download');
+      if (dlLink) {
+        dlLink.addEventListener('click', () => {
+          if (dlLink.getAttribute('aria-disabled') === 'false') {
+            markClipFlags(clip, { downloaded: true });
+          }
+        });
+      }
+
       // Edit clip button
       const editBtn = card.querySelector('.btn-clip-edit');
       if (editBtn) {
@@ -6593,30 +7040,51 @@
           deleteClipCard(clip.jobId);
         });
       }
+
+      const knownJob = _lastJobStatusMap.get(clip.jobId) || {
+        jobId: clip.jobId,
+        status: clip.status || 'queued',
+        progress: clip.status === 'complete' ? 100 : 0,
+        downloadUrl: clip.status === 'complete' ? (clip.downloadUrl || `/api/jobs/${clip.jobId}/download`) : null,
+        error: clip.lastError || null
+      };
+      updateClipCard(clip, knownJob, { skipBadge: true });
     });
+
+    updatePlanToolbar();
+    updateStudioBadge();
   }
 
-  function updateClipCard(clip, job) {
+  function updateClipCard(clip, job, opts = {}) {
     const statusEl = $(`#clip-status-${clip.jobId}`);
     const dlEl = $(`#clip-dl-${clip.jobId}`);
     const progEl = $(`#clip-prog-${clip.jobId} progress`);
     const prevBtn = $(`#clip-prev-${clip.jobId}`);
     const pubBtn = $(`#clip-pub-${clip.jobId}`);
     const copyBtn = $(`#clip-copy-${clip.jobId}`);
+    const renderBtn = $(`#clip-render-${clip.jobId}`);
     const thumbVid = $(`#clip-thumb-vid-${clip.jobId}`);
     const thumbSpin = $(`#clip-thumb-spin-${clip.jobId}`);
     const thumbBox = $(`#clip-thumb-${clip.jobId}`);
 
+    _lastJobStatusMap.set(clip.jobId, job);
+    clip.status = job.status;
     if (!statusEl) return;
-    statusEl.textContent = job.status === 'complete' ? 'Ready'
+
+    const statusLabel = job.status === 'complete' ? 'Ready'
       : job.status === 'failed' ? 'Failed'
       : job.status === 'rendering' ? (job.progress || 0) + '%'
+      : job.status === 'planned' ? 'Planned'
+      : job.status === 'cleared' ? 'Cleared'
       : 'Queued';
-    statusEl.className = `clip-status ${job.status === 'complete' ? 'complete' : job.status === 'failed' ? 'failed' : job.status === 'rendering' ? 'rendering' : 'queued'}`;
+    statusEl.textContent = statusLabel;
+    statusEl.className = `clip-status ${['complete', 'failed', 'rendering', 'planned', 'cleared'].includes(job.status) ? job.status : 'queued'}`;
 
     if (progEl) progEl.value = job.progress || 0;
+    renderClipDoneTags(clip, job.status);
 
     if (job.status === 'complete' && job.downloadUrl) {
+      if (renderBtn) { renderBtn.hidden = true; renderBtn.disabled = true; }
       if (dlEl) {
         dlEl.href = job.downloadUrl;
         dlEl.download = clip.downloadName || `clip-${clip.jobId.slice(0,6)}.mp4`;
@@ -6648,57 +7116,168 @@
         copyBtn.onclick = () => copyClipLink(job.downloadUrl);
       }
     } else {
+      const canRenderNow = job.status === 'planned' || job.status === 'failed' || job.status === 'cleared';
+      if (renderBtn) {
+        renderBtn.hidden = !canRenderNow;
+        renderBtn.disabled = !canRenderNow;
+        const lbl = renderBtn.querySelector('span');
+        if (lbl) lbl.textContent = job.status === 'failed' ? 'Retry Part' : job.status === 'cleared' ? 'Re-render' : 'Render Part';
+      }
       if (dlEl) {
         dlEl.href = '#';
         dlEl.setAttribute('aria-disabled', 'true');
-        dlEl.textContent = job.status === 'failed' ? 'Failed' : 'Rendering…';
+        dlEl.textContent = job.status === 'failed' ? 'Failed'
+          : job.status === 'planned' ? 'Planned'
+          : job.status === 'cleared' ? 'Cleared'
+          : job.status === 'queued' ? 'Queued…'
+          : 'Rendering…';
       }
       if (prevBtn) prevBtn.disabled = true;
       if (pubBtn) pubBtn.disabled = true;
       if (copyBtn) copyBtn.disabled = true;
-      if (job.status === 'failed' && thumbSpin) thumbSpin.style.display = 'none';
+      if (thumbBox) thumbBox.onclick = null;
+      if (thumbSpin) thumbSpin.style.display = (job.status === 'rendering' || job.status === 'queued') ? 'flex' : 'none';
     }
 
     if (job.error) statusEl.title = job.error;
-    updateStudioBadge();
+    else statusEl.title = '';
+
+    if (!opts.skipBadge) {
+      updatePlanToolbar();
+      updateStudioBadge();
+    }
   }
 
   function stopBatchPolling() {
     if (batchPolling) { clearInterval(batchPolling); batchPolling = null; }
   }
 
-  async function pollBatch(project, clips) {
+  async function pollBatch(project, clips, opts = {}) {
     try {
+      if (!currentProject || currentProject.id !== project.id) {
+        stopBatchPolling();
+        return null;
+      }
       const r = await fetch(`/api/projects/${project.id}/auto-jobs`);
-      if (!r.ok) return;
+      if (!r.ok) return null;
       const data = await r.json();
       const jobs = data.jobs || [];
       clips.forEach(clip => {
         const job = jobs.find(j => j.jobId === clip.jobId);
-        if (job) updateClipCard(clip, job);
+        if (job) updateClipCard(clip, job, { skipBadge: true });
       });
-      const done = (data.complete || 0) + (data.failed || 0);
-      const total = data.total || clips.length;
-      $('#batchBar').value = data.progress || 0;
-      $('#batchPct').textContent = (data.progress || 0) + '%';
-      $('#batchLabel').textContent = `${data.complete || 0} of ${total} ready${data.failed ? ` · ${data.failed} failed` : ''}`;
+      updatePlanToolbar();
       updateStudioBadge();
 
-      if (done >= total) {
+      const active = (data.rendering || 0) + (data.queued || 0);
+      const total = data.total || clips.length;
+      const planned = data.planned || 0;
+      $('#batchBar').value = data.progress || 0;
+      $('#batchPct').textContent = (data.progress || 0) + '%';
+      $('#batchLabel').textContent = `${data.complete || 0} of ${total} ready${planned ? ` · ${planned} planned` : ''}${data.failed ? ` · ${data.failed} failed` : ''}`;
+
+      if (active === 0) {
         stopBatchPolling();
-        $('#batchProgress').hidden = false;
-        $('#batchBar').value = 100;
-        $('#batchPct').textContent = '100%';
-        const note = data.failed
-          ? `${data.complete} clips ready · ${data.failed} failed to render.`
-          : `All ${data.complete} clips ready — preview & download below.`;
-        $('#studioNote').textContent = note;
-        $('#autoShortsBtn').disabled = false;
-        updateAutoBtn();
-        toast(data.failed ? 'Batch completed with some errors' : 'All clips ready!', data.failed ? 'error' : 'success');
+        if (_wasBatchActive) {
+          _wasBatchActive = false;
+          $('#batchProgress').hidden = false;
+          $('#batchBar').value = planned ? Math.round(((data.complete || 0) / Math.max(1, total)) * 100) : 100;
+          $('#batchPct').textContent = $('#batchBar').value + '%';
+          const note = data.failed
+            ? `${data.complete} clips ready · ${data.failed} failed to render${planned ? ` · ${planned} planned` : ''}.`
+            : planned > 0
+              ? `${data.complete} of ${total} ready · ${planned} remaining parts planned cleanly.`
+              : `All ${data.complete} clips ready — preview & download below.`;
+          $('#studioNote').textContent = note;
+          $('#autoShortsBtn').disabled = false;
+          updateAutoBtn();
+          toast(data.failed ? 'Batch completed with some errors' : 'Batch rendering complete!', data.failed ? 'error' : 'success');
+        } else if (opts.initialSync) {
+          $('#batchProgress').hidden = true;
+          $('#studioNote').textContent = planned > 0
+            ? `${data.complete || 0} of ${total} parts ready · ${planned} remaining planned.`
+            : `${data.complete || 0} of ${total} clips ready.`;
+        }
       }
-    } catch {}
+      return data;
+    } catch {
+      return null;
+    }
   }
+
+  $$('#clipFilterTabs .clip-filter-tab').forEach(btn => {
+    btn.addEventListener('click', () => {
+      $$('#clipFilterTabs .clip-filter-tab').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeClipFilter = btn.dataset.filter || 'all';
+      applyClipFilter();
+    });
+  });
+
+  $('#nextBatchCount')?.addEventListener('change', () => updatePlanToolbar());
+  $('#rangePartStart')?.addEventListener('input', () => { $('#rangePartStart').dataset.userEdited = '1'; });
+  $('#rangePartEnd')?.addEventListener('input', () => { $('#rangePartEnd').dataset.userEdited = '1'; });
+
+  $('#btnRenderNextBatch')?.addEventListener('click', () => {
+    const val = $('#nextBatchCount')?.value || '5';
+    renderClipBatch({ count: val === 'all' ? 'all' : (parseInt(val, 10) || 5) });
+  });
+
+  $('#btnRenderRangeBatch')?.addEventListener('click', () => {
+    const clips = currentProject?.autoClips || [];
+    const s = Math.max(1, parseInt($('#rangePartStart')?.value, 10) || 1);
+    const e = Math.max(s, parseInt($('#rangePartEnd')?.value, 10) || s);
+    const ids = clips.filter((c, idx) => {
+      const pn = Number(c.partNumber) || (idx + 1);
+      return pn >= s && pn <= e && getClipStatusValue(c) !== 'rendering' && getClipStatusValue(c) !== 'queued';
+    }).map(c => c.jobId);
+    if (!ids.length) return toast(`No renderable parts found in Part-${s} to Part-${e}`, 'warn');
+    renderClipBatch({ jobIds: ids, includeCompleted: true });
+  });
+
+  $('#btnSelectVisibleClips')?.addEventListener('click', () => {
+    const clips = currentProject?.autoClips || [];
+    const visibleCards = clips.filter(c => {
+      const card = $(`#clip-${c.jobId}`);
+      return card && !card.classList.contains('is-filtered-out');
+    });
+    const allSelected = visibleCards.length > 0 && visibleCards.every(c => selectedClipIds.has(c.jobId));
+    visibleCards.forEach(c => {
+      const cb = $(`#clip-${c.jobId} .clip-select-cb`);
+      if (allSelected) {
+        selectedClipIds.delete(c.jobId);
+        if (cb) cb.checked = false;
+      } else {
+        selectedClipIds.add(c.jobId);
+        if (cb) cb.checked = true;
+      }
+    });
+    updatePlanToolbar();
+  });
+
+  $('#btnRenderSelected')?.addEventListener('click', () => {
+    const ids = [...selectedClipIds];
+    if (!ids.length) return;
+    renderClipBatch({ jobIds: ids, includeCompleted: true });
+  });
+
+  $('#btnStopQueue')?.addEventListener('click', async () => {
+    if (!currentProject) return;
+    try {
+      const r = await fetch(`/api/projects/${currentProject.id}/clips/cancel-pending`, { method: 'POST' });
+      const data = await r.json();
+      if (!r.ok) throw new Error(data.error || 'Could not stop queue');
+      if (Array.isArray(data.clips)) currentProject.autoClips = data.clips;
+      _wasBatchActive = false;
+      stopBatchPolling();
+      await pollBatch(currentProject, currentProject.autoClips, { initialSync: true });
+      $('#autoShortsBtn').disabled = false;
+      updateAutoBtn();
+      toast(`Stopped queue — ${data.cancelledCount || 0} pending part(s) returned to Planned`, 'info');
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
 
   $('#btnDownloadAll')?.addEventListener('click', () => {
     const dls = $$('#clipsList a[id^="clip-dl-"]:not([aria-disabled="true"])');
@@ -6706,6 +7285,7 @@
       toast('No completed clips ready to download yet', 'warn');
       return;
     }
+    const clips = currentProject?.autoClips || [];
     dls.forEach((a, i) => {
       setTimeout(() => {
         const link = document.createElement('a');
@@ -6714,6 +7294,9 @@
         document.body.appendChild(link);
         link.click();
         link.remove();
+        const jid = a.id.replace('clip-dl-', '');
+        const c = clips.find(x => x.jobId === jid);
+        if (c) markClipFlags(c, { downloaded: true });
       }, i * 400);
     });
     toast(`Downloading ${dls.length} clip${dls.length > 1 ? 's' : ''}…`);
@@ -7730,6 +8313,9 @@
       clip.framingMode = framingMode;
       clip.style = clipStyle;
       clip.downloadUrl = `/api/jobs/${d.jobId}/download`;
+      clip.status = 'queued';
+      _lastJobStatusMap.set(clip.jobId, { jobId: clip.jobId, status: 'queued', progress: 0 });
+      _wasBatchActive = true;
 
       closeClipEditModal();
       toast('Clip updated! Re-rendering with custom caption settings…', 'success');
@@ -7749,10 +8335,20 @@
   $('#autoShortsBtn').addEventListener('click', async () => {
     if (!currentProject) return toast('Upload or import a video first', 'error');
     stopBatchPolling();
+    _wasBatchActive = false;
+    selectedClipIds.clear();
+    _lastJobStatusMap.clear();
+    const rStart = $('#rangePartStart');
+    const rEnd = $('#rangePartEnd');
+    if (rStart) delete rStart.dataset.userEdited;
+    if (rEnd) delete rEnd.dataset.userEdited;
+
     const btn = $('#autoShortsBtn');
     const mode = $('.mode-tab.active, .mode-tab.on')?.dataset.mode || 'highlights';
     const clipCount = Math.max(1, Math.min(50, parseInt($('#clipCount').value) || 3));
     const segmentSeconds = parseInt($('#segmentLen').value) || 60;
+    const batchVal = $('#fullBatchLimit')?.value || '5';
+    const initialRenderCount = mode === 'full' ? (batchVal === 'all' ? 'all' : parseInt(batchVal, 10)) : undefined;
     const targetDuration = parseInt($('#clipDurationPref')?.value) || 40;
     const language = $('#captionLang').value;
     const ratio = $('.ratio-btn.active, .ratio-btn.on')?.dataset.ratio || '9:16';
@@ -7769,9 +8365,9 @@
     const topicKeywords = ($('#topicKeywordsInput')?.value || '').trim();
 
     btn.disabled = true;
-    btn.textContent = mode === 'full' ? 'Splitting video…' : 'Analyzing video…';
+    btn.textContent = mode === 'full' ? 'Planning parts…' : 'Analyzing video…';
     $('#studioNote').textContent = mode === 'full'
-      ? 'Preparing every segment. Render queue is running…'
+      ? 'Planning all parts sequentially & queueing first batch…'
       : 'Finding the most engaging moments from your video…';
     $('#batchProgress').hidden = true;
     $('#clipsList').replaceChildren();
@@ -7781,7 +8377,7 @@
         method: 'POST',
         headers: {'Content-Type': 'application/json'},
         body: JSON.stringify({
-          mode, clipCount, segmentSeconds, targetDuration, language, ratio, resolution,
+          mode, clipCount, segmentSeconds, initialRenderCount, targetDuration, language, ratio, resolution,
           quality: $('#exportQualitySelect')?.value || 'balanced',
           framingMode, zoom, headerHook, headerStyle, headerTiming, headerColor, bottomText, partPattern, topicKeywords,
           captionMode: $('#captionMode')?.value || 'Burned in',
@@ -7796,18 +8392,31 @@
 
       currentProject.autoClips = data.clips;
       renderClipCards(data.clips);
-      $('#batchProgress').hidden = false;
-      $('#batchBar').value = 0;
-      $('#batchPct').textContent = '0%';
-      $('#batchLabel').textContent = `0 of ${data.clips.length} ready`;
-      const aiNote = data.aiUsed ? ` · AI-ranked (${data.model || 'local model'})` : ' · ranked by transcript score';
-      $('#studioNote').textContent = mode === 'full'
-        ? `Rendering ${data.clips.length} segments in the background…`
-        : `${data.clips.length} highlights queued${aiNote}. Rendering…`;
       setStep(4);
-      updateStudioBadge();
 
-      batchPolling = setInterval(() => pollBatch(currentProject, data.clips), 1200);
+      if (mode === 'full' && data.renderedCount === 0) {
+        $('#batchProgress').hidden = true;
+        $('#studioNote').textContent = `Planned ${data.plannedCount || data.clips.length} sequential parts — use "Render Next" or click any part card below.`;
+        btn.disabled = false;
+        updateAutoBtn();
+        updateStudioBadge();
+        toast(`Planned ${data.clips.length} parts! Pick a batch to render anytime.`, 'success');
+      } else {
+        _wasBatchActive = true;
+        $('#batchProgress').hidden = false;
+        $('#batchBar').value = 0;
+        $('#batchPct').textContent = '0%';
+        const rCount = data.renderedCount || data.clips.length;
+        const pCount = data.plannedCount || 0;
+        $('#batchLabel').textContent = `0 of ${data.clips.length} ready${pCount ? ` · ${pCount} planned` : ''}`;
+        const aiNote = data.aiUsed ? ` · AI-ranked (${data.model || 'local model'})` : ' · ranked by transcript score';
+        $('#studioNote').textContent = mode === 'full'
+          ? `Rendering ${rCount} of ${data.clips.length} parts (${pCount} planned cleanly for later)…`
+          : `${data.clips.length} highlights queued${aiNote}. Rendering…`;
+        updateStudioBadge();
+
+        batchPolling = setInterval(() => pollBatch(currentProject, data.clips), 1200);
+      }
     } catch (e) {
       toast(e.message, 'error');
       $('#studioNote').textContent = e.message;
@@ -7870,6 +8479,8 @@
     const el = $(`#clip-${jobId}`);
     if (el) {
       el.remove();
+      selectedClipIds.delete(jobId);
+      _lastJobStatusMap.delete(jobId);
       if (currentProject && currentProject.autoClips) {
         currentProject.autoClips = currentProject.autoClips.filter(c => c.jobId !== jobId);
         fetch(`/api/projects/${currentProject.id}/clips/${jobId}`, { method: 'DELETE' }).catch(()=>{});
@@ -7879,8 +8490,10 @@
       if ($('#studioClipsBadge')) $('#studioClipsBadge').textContent = `${remaining} READY`;
       if (remaining === 0) {
         if ($('#clipsSection')) $('#clipsSection').style.display = 'none';
+        if ($('#clipsPlanToolbar')) $('#clipsPlanToolbar').hidden = true;
         if ($('#studioClipsSummary')) $('#studioClipsSummary').style.display = 'none';
       }
+      updatePlanToolbar();
       updateStudioBadge();
       toast('Clip removed from list');
     }
@@ -8944,6 +9557,9 @@
       // Switch to success state
       $('#publishLoadingState').style.display = 'none';
       $('#publishSuccessState').style.display = 'block';
+      if (activePublishData?.clip) {
+        markClipFlags(activePublishData.clip, { published: true });
+      }
 
       const successTitle = $('#publishSuccessTitle');
       if (successTitle) {
@@ -9030,11 +9646,7 @@
           if (e.target.closest('.project-card-delete')) return;
           showPage('workspace');
           setupProjectUI(p);
-          if (p.autoClips?.length) {
-            renderClipCards(p.autoClips);
-            $('#batchProgress').hidden = false;
-            batchPolling = setInterval(() => pollBatch(p, p.autoClips), 1800);
-          }
+          syncAndMaybePollClips(p);
         });
 
         // Click delete on project card
@@ -9159,11 +9771,7 @@
         const projects = await res.json();
         if (Array.isArray(projects) && projects[0]) {
           setupProjectUI(projects[0]);
-          if (projects[0].autoClips?.length) {
-            renderClipCards(projects[0].autoClips);
-            $('#batchProgress').hidden = false;
-            batchPolling = setInterval(() => pollBatch(projects[0], projects[0].autoClips), 1800);
-          }
+          syncAndMaybePollClips(projects[0]);
         }
       }
     } catch {}
