@@ -70,6 +70,17 @@ describe('lib/security', () => {
     assert.equal(security.checkSameOrigin({ method: 'GET', headers: { origin: 'https://evil.com', host: 'localhost:4173' } }), true);
     assert.equal(security.checkSameOrigin({ method: 'POST', headers: { origin: 'https://evil.com', host: 'localhost:4173' } }), false);
     assert.equal(security.checkSameOrigin({ method: 'POST', headers: { origin: 'http://localhost:4173', host: 'localhost:4173' } }), true);
+    assert.equal(security.checkSameOrigin({ method: 'POST', headers: { origin: 'https://demo.trycloudflare.com', host: 'localhost:4173', 'x-forwarded-host': 'demo.trycloudflare.com' } }), true);
+
+    const prevColab = process.env.CLIPMASTER_COLAB_PROXY;
+    try {
+      process.env.CLIPMASTER_COLAB_PROXY = '1';
+      assert.equal(security.checkSameOrigin({ method: 'POST', headers: { origin: 'https://abc-4173-colab.googleusercontent.com', host: '127.0.0.1:4173' } }), true);
+      assert.equal(security.checkSameOrigin({ method: 'POST', headers: { origin: 'https://evil.com', host: '127.0.0.1:4173' } }), false);
+    } finally {
+      if (prevColab === undefined) delete process.env.CLIPMASTER_COLAB_PROXY;
+      else process.env.CLIPMASTER_COLAB_PROXY = prevColab;
+    }
   });
 });
 

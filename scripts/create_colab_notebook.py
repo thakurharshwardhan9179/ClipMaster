@@ -70,22 +70,32 @@ os.makedirs(f"{data_dir}/uploads", exist_ok=True)
 os.makedirs(f"{data_dir}/exports/previews", exist_ok=True)
 os.makedirs(f"{app_dir}/assets/bgm", exist_ok=True)
 
-print("⏳ [5/5] Launching Server & Creating Mobile Link...")
+print("⏳ [5/5] Launching Server & Creating Links...")
 subprocess.run("pkill -f 'node server.js' || true", shell=True)
 subprocess.run("pkill -f 'cloudflared' || true", shell=True)
+subprocess.run("pkill -f 'nokey@localhost.run' || true", shell=True)
 time.sleep(1)
 
 node_env = os.environ.copy()
 node_env["PATH"] = "/usr/local/bin:" + node_env.get("PATH", "")
 node_env["PORT"] = "4173"
 node_env["CLIPMASTER_DATA_DIR"] = data_dir
+node_env["CLIPMASTER_COLAB_PROXY"] = "1"
 if facebook_access_token and facebook_access_token.strip():
     node_env["FB_ACCESS_TOKEN"] = facebook_access_token.strip()
 if custom_access_key and len(custom_access_key.strip()) >= 8:
     node_env["CLIPMASTER_ACCESS_KEY"] = custom_access_key.strip()
 
 log_file = open(f"{app_dir}/server.log", "a", encoding="utf-8")
-server_proc = subprocess.Popen(["node", "server.js"], cwd=app_dir, env=node_env, stdout=log_file, stderr=subprocess.STDOUT)
+server_proc = subprocess.Popen(
+    ["node", "server.js"],
+    cwd=app_dir,
+    env=node_env,
+    stdin=subprocess.DEVNULL,
+    stdout=log_file,
+    stderr=subprocess.STDOUT,
+    start_new_session=True,
+)
 
 health = None
 for _ in range(25):
@@ -104,15 +114,28 @@ if not access_key:
         with open(key_file, "r", encoding="utf-8") as kf:
             access_key = kf.read().strip()
 
+colab_url = ""
+try:
+    from google.colab import output as _colab_output
+    colab_url = (_colab_output.eval_js("google.colab.kernel.proxyPort(4173)") or "").strip().rstrip("/")
+except Exception:
+    colab_url = ""
+
 tunnel_log_path = f"{app_dir}/tunnel.log"
 tunnel_log = open(tunnel_log_path, "w", encoding="utf-8")
 tunnel_cmd = ["cloudflared", "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "http://127.0.0.1:4173"]
-tunnel_proc = subprocess.Popen(tunnel_cmd, stdout=tunnel_log, stderr=subprocess.STDOUT)
+tunnel_proc = subprocess.Popen(
+    tunnel_cmd,
+    stdin=subprocess.DEVNULL,
+    stdout=tunnel_log,
+    stderr=subprocess.STDOUT,
+    start_new_session=True,
+)
 
 public_url = None
 tunnel_registered = False
 start_time = time.time()
-while time.time() - start_time < 45:
+while time.time() - start_time < 35:
     if os.path.exists(tunnel_log_path):
         with open(tunnel_log_path, "r", encoding="utf-8", errors="replace") as tf:
             t_text = tf.read()
@@ -124,12 +147,16 @@ while time.time() - start_time < 45:
             tunnel_registered = True
         if public_url and tunnel_registered:
             break
+    if tunnel_proc.poll() is not None:
+        break
     time.sleep(0.4)
 
 tunnel_ready = False
 if public_url:
-    print(f"⏳ Verifying live Cloudflare DNS & tunnel routing for {public_url} ...")
-    for _ in range(15):
+    print(f"⏳ Verifying live Cloudflare tunnel {public_url} ...")
+    for _ in range(10):
+        if tunnel_proc.poll() is not None:
+            break
         try:
             with urllib.request.urlopen(f"{public_url}/api/health", timeout=3) as r:
                 if r.status == 200:
@@ -138,13 +165,64 @@ if public_url:
         except Exception:
             time.sleep(1)
 
+if not tunnel_ready:
+    try:
+        tunnel_proc.terminate()
+    except Exception:
+        pass
+    print("⚠️ Cloudflare Quick Tunnel unavailable — starting localhost.run mobile fallback...")
+    lhr_log_path = f"{app_dir}/lhr.log"
+    lhr_log = open(lhr_log_path, "w", encoding="utf-8")
+    lhr_cmd = ["ssh", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-o", "ServerAliveInterval=30", "-R", "80:127.0.0.1:4173", "nokey@localhost.run"]
+    lhr_proc = subprocess.Popen(
+        lhr_cmd,
+        stdin=subprocess.DEVNULL,
+        stdout=lhr_log,
+        stderr=subprocess.STDOUT,
+        start_new_session=True,
+    )
+    lhr_start = time.time()
+    lhr_url = None
+    while time.time() - lhr_start < 20:
+        if os.path.exists(lhr_log_path):
+            with open(lhr_log_path, "r", encoding="utf-8", errors="replace") as lf:
+                m = re.search(r'https://[a-zA-Z0-9-]+\\.lhr\\.life', lf.read())
+                if m:
+                    lhr_url = m.group(0)
+                    break
+        if lhr_proc.poll() is not None:
+            break
+        time.sleep(0.4)
+    if lhr_url:
+        public_url = lhr_url
+        tunnel_ready = True
+
 clear_output()
 
-if public_url and health and health.get("ok"):
+if health and health.get("ok") and (colab_url or public_url):
     ff_ok = bool(health.get("ffmpeg") or health.get("mediaTools", {}).get("ffmpeg", False))
-    tunnel_note = "" if tunnel_ready else '<p style="margin:6px 0;color:#fbbf24;font-size:12px;">⚠️ Tunnel DNS is still propagating globally — wait 5–10 seconds if the first open fails, or enable Cloudflare 1.1.1.1 Secure DNS in Chrome.</p>'
+    primary_btn = ""
+    if colab_url:
+        primary_btn = (
+            f"<div style='margin-bottom: 12px;'>"
+            f"<a href='{colab_url}' target='_blank' style='display: inline-block; background: #00ff88; color: #000; font-weight: 700; font-size: 16px; padding: 13px 28px; border-radius: 8px; text-decoration: none; box-shadow: 0 4px 16px rgba(0, 255, 136, 0.4); letter-spacing: 0.3px;'>"
+            f"🚀 OPEN CLIPMASTER (DIRECT COLAB — NO DNS ERROR)"
+            f"</a></div>"
+        )
+    mobile_btn = ""
+    if public_url:
+        badge_txt = "📱 OPEN MOBILE / SHARE LINK" if colab_url else "🚀 OPEN CLIPMASTER STUDIO"
+        btn_style = "background: rgba(81,215,255,0.16); color: #8cb8ff; border: 1px solid #51d7ff; padding: 10px 22px; font-size: 14px;" if colab_url else "background: #00ff88; color: #000; padding: 13px 32px; font-size: 16px; box-shadow: 0 4px 16px rgba(0, 255, 136, 0.4);"
+        status_note = "" if tunnel_ready else "<div style='margin-top:6px;color:#fbbf24;font-size:11px;'>⚠️ Public tunnel DNS did not respond — use the Direct Colab button above on this PC.</div>"
+        mobile_btn = (
+            f"<div>"
+            f"<a href='{public_url}' target='_blank' style='display: inline-block; {btn_style} font-weight: 700; border-radius: 8px; text-decoration: none;'>"
+            f"{badge_txt}"
+            f"</a>{status_note}</div>"
+        )
+
     display(HTML(f"""
-    <div style="background: linear-gradient(135deg, #0d1117, #161b22); padding: 26px; border-radius: 16px; border: 2px solid #00ff88; box-shadow: 0 10px 30px rgba(0,255,136,0.18); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 650px; margin: 10px 0;">
+    <div style="background: linear-gradient(135deg, #0d1117, #161b22); padding: 26px; border-radius: 16px; border: 2px solid #00ff88; box-shadow: 0 10px 30px rgba(0,255,136,0.18); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 660px; margin: 10px 0;">
       <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 14px;">
         <span style="font-size: 34px;">🎬</span>
         <div>
@@ -154,21 +232,22 @@ if public_url and health and health.get("ok"):
       </div>
 
       <div style="background: rgba(0, 255, 136, 0.08); border: 1px dashed #00ff88; border-radius: 12px; padding: 16px; margin: 16px 0; text-align: center;">
-        <p style="color: #c9d1d9; margin: 0 0 12px; font-size: 14px; font-weight: 500;">Click below to open ClipMaster on your Phone or Browser:</p>
-        <a href="{public_url}" target="_blank" style="display: inline-block; background: #00ff88; color: #000; font-weight: 700; font-size: 16px; padding: 13px 32px; border-radius: 8px; text-decoration: none; box-shadow: 0 4px 16px rgba(0, 255, 136, 0.4); text-transform: uppercase; letter-spacing: 0.5px;">
-          🚀 OPEN CLIPMASTER STUDIO
-        </a>
-        {tunnel_note}
+        <p style="color: #c9d1d9; margin: 0 0 12px; font-size: 14px; font-weight: 500;">Click Direct Colab on your PC (works 100%, zero DNS issues) or Mobile Link on your phone:</p>
+        {primary_btn}
+        {mobile_btn}
       </div>
 
       <div style="color: #c9d1d9; font-size: 13px; line-height: 1.7;">
-        <p style="margin: 6px 0;">🔐 <b>Remote Access Key (Password for Tunnel Login):</b><br><code style="color:#00ff88;background:#0d1117;padding:4px 10px;border-radius:6px;font-size:15px;display:inline-block;margin-top:4px;user-select:all">{access_key or 'See /content/clipmaster/server.log'}</code></p>
+        <p style="margin: 6px 0;">🔐 <b>Remote Access Key (Password for Login):</b><br><code style="color:#00ff88;background:#0d1117;padding:4px 10px;border-radius:6px;font-size:15px;display:inline-block;margin-top:4px;user-select:all">{access_key or 'See /content/clipmaster/server.log'}</code></p>
         <p style="margin: 6px 0;">💾 <b>Storage Mode:</b> <code style="color:#8cb8ff;background:#0d1117;padding:2px 8px;border-radius:5px">{storage_label}</code></p>
-        <p style="margin: 6px 0; color:#8b949e; font-size:12px;">📱 <b>Mobile Tip:</b> Open this link on Chrome/Safari and tap <b>'Add to Home Screen'</b>. Keep this Colab tab open while rendering. (If PC shows DNS_PROBE_FINISHED_NXDOMAIN, turn ON Chrome Settings → Security → Use secure DNS → Cloudflare 1.1.1.1)</p>
+        <p style="margin: 6px 0; color:#8b949e; font-size:12px;">💡 Keep this Colab tab open while uploading/rendering.</p>
       </div>
     </div>
     """))
-    print(f"\\nDIRECT URL: {public_url}")
+    if colab_url:
+        print(f"\\nDIRECT COLAB URL (PC): {colab_url}")
+    if public_url:
+        print(f"PUBLIC TUNNEL URL (Mobile): {public_url} (ready={tunnel_ready})")
     if access_key:
         print(f"ACCESS KEY: {access_key}\\n")
 else:
