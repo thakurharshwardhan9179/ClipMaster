@@ -50,16 +50,20 @@ else:
     subprocess.run(f'git -C "{app_dir}" fetch origin {BRANCH} --depth 1 && git -C "{app_dir}" reset --hard origin/{BRANCH}', shell=True, check=True)
 
 data_dir = f"{app_dir}/data"
-storage_label = "Session Disk (Temporary — lost if runtime resets)"
+storage_label = "Session Disk (Temporary — Google Drive disabled)"
 if save_to_google_drive:
     try:
-        from google.colab import drive
-        print("💾 Mounting Google Drive for permanent movie & clip storage...")
-        drive.mount('/content/drive', force_remount=False)
+        if not os.path.isdir('/content/drive/MyDrive'):
+            from google.colab import drive
+            print("💾 Mounting Google Drive for permanent movie & clip storage...")
+            drive.mount('/content/drive', force_remount=False)
         if os.path.isdir('/content/drive/MyDrive'):
             data_dir = "/content/drive/MyDrive/ClipMaster_Data"
             storage_label = "Google Drive (/content/drive/MyDrive/ClipMaster_Data)"
+        else:
+            storage_label = "Session Disk (MyDrive not found after mount)"
     except Exception as _drive_err:
+        storage_label = f"Session Disk (Drive skipped: {str(_drive_err)[:80]})"
         print(f"⚠️ Google Drive mount skipped ({_drive_err}); using session disk.")
 
 os.makedirs(f"{data_dir}/uploads", exist_ok=True)
@@ -100,25 +104,45 @@ if not access_key:
         with open(key_file, "r", encoding="utf-8") as kf:
             access_key = kf.read().strip()
 
-tunnel_cmd = ["cloudflared", "tunnel", "--url", "http://127.0.0.1:4173"]
-tunnel_proc = subprocess.Popen(tunnel_cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+tunnel_log_path = f"{app_dir}/tunnel.log"
+tunnel_log = open(tunnel_log_path, "w", encoding="utf-8")
+tunnel_cmd = ["cloudflared", "tunnel", "--no-autoupdate", "--protocol", "http2", "--url", "http://127.0.0.1:4173"]
+tunnel_proc = subprocess.Popen(tunnel_cmd, stdout=tunnel_log, stderr=subprocess.STDOUT)
 
 public_url = None
+tunnel_registered = False
 start_time = time.time()
-while time.time() - start_time < 40:
-    line = tunnel_proc.stderr.readline()
-    if not line:
-        time.sleep(0.2)
-        continue
-    match = re.search(r'https://[a-zA-Z0-9-]+\\.trycloudflare\\.com', line)
-    if match:
-        public_url = match.group(0)
-        break
+while time.time() - start_time < 45:
+    if os.path.exists(tunnel_log_path):
+        with open(tunnel_log_path, "r", encoding="utf-8", errors="replace") as tf:
+            t_text = tf.read()
+        if not public_url:
+            match = re.search(r'https://[a-zA-Z0-9-]+\\.trycloudflare\\.com', t_text)
+            if match:
+                public_url = match.group(0)
+        if "Registered tunnel connection" in t_text or "connIndex=0" in t_text:
+            tunnel_registered = True
+        if public_url and tunnel_registered:
+            break
+    time.sleep(0.4)
+
+tunnel_ready = False
+if public_url:
+    print(f"⏳ Verifying live Cloudflare DNS & tunnel routing for {public_url} ...")
+    for _ in range(15):
+        try:
+            with urllib.request.urlopen(f"{public_url}/api/health", timeout=3) as r:
+                if r.status == 200:
+                    tunnel_ready = True
+                    break
+        except Exception:
+            time.sleep(1)
 
 clear_output()
 
 if public_url and health and health.get("ok"):
-    ff_ok = health.get("mediaTools", {}).get("ffmpeg", False)
+    ff_ok = bool(health.get("ffmpeg") or health.get("mediaTools", {}).get("ffmpeg", False))
+    tunnel_note = "" if tunnel_ready else '<p style="margin:6px 0;color:#fbbf24;font-size:12px;">⚠️ Tunnel DNS is still propagating globally — wait 5–10 seconds if the first open fails, or enable Cloudflare 1.1.1.1 Secure DNS in Chrome.</p>'
     display(HTML(f"""
     <div style="background: linear-gradient(135deg, #0d1117, #161b22); padding: 26px; border-radius: 16px; border: 2px solid #00ff88; box-shadow: 0 10px 30px rgba(0,255,136,0.18); font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 650px; margin: 10px 0;">
       <div style="display: flex; align-items: center; gap: 12px; margin-bottom: 14px;">
@@ -134,12 +158,13 @@ if public_url and health and health.get("ok"):
         <a href="{public_url}" target="_blank" style="display: inline-block; background: #00ff88; color: #000; font-weight: 700; font-size: 16px; padding: 13px 32px; border-radius: 8px; text-decoration: none; box-shadow: 0 4px 16px rgba(0, 255, 136, 0.4); text-transform: uppercase; letter-spacing: 0.5px;">
           🚀 OPEN CLIPMASTER STUDIO
         </a>
+        {tunnel_note}
       </div>
 
       <div style="color: #c9d1d9; font-size: 13px; line-height: 1.7;">
         <p style="margin: 6px 0;">🔐 <b>Remote Access Key (Password for Tunnel Login):</b><br><code style="color:#00ff88;background:#0d1117;padding:4px 10px;border-radius:6px;font-size:15px;display:inline-block;margin-top:4px;user-select:all">{access_key or 'See /content/clipmaster/server.log'}</code></p>
         <p style="margin: 6px 0;">💾 <b>Storage Mode:</b> <code style="color:#8cb8ff;background:#0d1117;padding:2px 8px;border-radius:5px">{storage_label}</code></p>
-        <p style="margin: 6px 0; color:#8b949e; font-size:12px;">📱 <b>Mobile Tip:</b> Open this link on Chrome/Safari and tap <b>'Add to Home Screen'</b>. Keep this Colab tab open while rendering.</p>
+        <p style="margin: 6px 0; color:#8b949e; font-size:12px;">📱 <b>Mobile Tip:</b> Open this link on Chrome/Safari and tap <b>'Add to Home Screen'</b>. Keep this Colab tab open while rendering. (If PC shows DNS_PROBE_FINISHED_NXDOMAIN, turn ON Chrome Settings → Security → Use secure DNS → Cloudflare 1.1.1.1)</p>
       </div>
     </div>
     """))
@@ -151,6 +176,10 @@ else:
     if os.path.exists(f"{app_dir}/server.log"):
         with open(f"{app_dir}/server.log", "r", encoding="utf-8", errors="replace") as lf:
             print(lf.read()[-2000:])
+    if os.path.exists(tunnel_log_path):
+        print("\\n--- Tunnel logs ---")
+        with open(tunnel_log_path, "r", encoding="utf-8", errors="replace") as tf:
+            print(tf.read()[-1500:])
 '''.replace("__REPO_URL__", REPO_URL).replace("__BRANCH__", BRANCH)
 
     notebook = {
