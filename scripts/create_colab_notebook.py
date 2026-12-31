@@ -170,6 +170,7 @@ if not tunnel_ready:
         tunnel_proc.terminate()
     except Exception:
         pass
+    public_url = None
     print("⚠️ Cloudflare Quick Tunnel unavailable — starting localhost.run mobile fallback...")
     lhr_log_path = f"{app_dir}/lhr.log"
     lhr_log = open(lhr_log_path, "w", encoding="utf-8")
