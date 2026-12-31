@@ -76,7 +76,7 @@ describe('lib/security', () => {
     try {
       process.env.CLIPMASTER_COLAB_PROXY = '1';
       assert.equal(security.checkSameOrigin({ method: 'POST', headers: { origin: 'https://abc-4173-colab.googleusercontent.com', host: '127.0.0.1:4173' } }), true);
-      assert.equal(security.checkSameOrigin({ method: 'POST', headers: { origin: 'https://4173-m-s-usw1b3-1q44sglwgo48s-b.us-west1.prod.r.colab.dev', host: '127.0.0.1:4173' } }), true);
+      assert.equal(security.checkSameOrigin({ method: 'POST', headers: { origin: 'https://4173-m-s-usw1b3-1q44sglwgo48s-b.us-west1.prod.r.colab.dev', host: '172.28.0.12:4173' } }), true);
       assert.equal(security.checkSameOrigin({ method: 'POST', headers: { origin: 'https://evil.com', host: '127.0.0.1:4173' } }), false);
     } finally {
       if (prevColab === undefined) delete process.env.CLIPMASTER_COLAB_PROXY;
